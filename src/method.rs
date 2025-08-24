@@ -15,7 +15,7 @@ use seq_macro::seq;
 #[cfg(feature = "debug")]
 use crate::debug::{DebugInspector, TracePoint};
 use crate::{
-    Ruby,
+    Ruby, VariableOp,
     error::{Error, IntoError, raise},
     into_value::IntoValue,
     r_array::RArray,
@@ -587,6 +587,110 @@ where
     Func: FnMut(TracePoint) -> Res,
     Res: InitReturn,
 {
+}
+
+/// Trait for types that can act as a virtual global variable.
+///
+/// See [`Ruby::define_virtual_variable`].
+pub trait VirtualVariable<T, Res, SetRes>
+where
+    T: TryConvert,
+    Res: ReturnValue,
+    SetRes: InitReturn,
+{
+    /// A call to perform an operation on the virtual variable.
+    ///
+    /// The default implementation dispatches to [`get`](VirtualVariable::get)
+    /// and [`set`](VirtualVariable::set).
+    fn call(&mut self, ruby: &Ruby, op: VariableOp<T>) -> Result<Value, Error> {
+        match op {
+            VariableOp::Get() => self.get(ruby).into_return_value_with(ruby),
+            VariableOp::Set(val) => self
+                .set(ruby, val)
+                .into_init_return_with(ruby)
+                .map(|_| unsafe { Ruby::get_unchecked().qnil().as_value() }),
+        }
+    }
+
+    /// A request to get the value of the variable.
+    ///
+    /// This may return `T` or `Result<T, Error>`.
+    fn get(&mut self, ruby: &Ruby) -> Res;
+
+    /// A request to set the value of the variable.
+    ///
+    /// This may return `()` or `Result<(), Error>`.
+    fn set(&mut self, ruby: &Ruby, val: T) -> SetRes;
+
+    /// Callback called when `self` has a stable address.
+    ///
+    /// This can be useful if `self` contains a Ruby value that needs
+    /// registering with Ruby's GC.
+    ///
+    /// The default implementation does nothing.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # use magnus::{Ruby, Value};
+    /// # struct Example {value: Value};
+    /// # impl Example {
+    /// fn register_address(&self, ruby: &Ruby) {
+    ///     // register `value` as containing a Ruby value to make sure
+    ///     // it's visible to the GC
+    ///     ruby.gc_register_address(&self.value)
+    /// }
+    /// # }
+    /// ```
+    fn register_address(&self, _ruby: &Ruby) {}
+
+    #[doc(hidden)]
+    #[inline]
+    fn call_convert_value(&mut self, op: VariableOp<Value>) -> Result<Value, Error> {
+        match op {
+            VariableOp::Get() => unsafe { self.call(&Ruby::get_unchecked(), VariableOp::Get()) },
+            VariableOp::Set(val) => unsafe {
+                self.call(
+                    &Ruby::get_unchecked(),
+                    VariableOp::Set(TryConvert::try_convert(val)?),
+                )
+            },
+        }
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    unsafe fn call_handle_error(&mut self, ruby: &Ruby, op: VariableOp<Value>) -> Value {
+        let res = match std::panic::catch_unwind(AssertUnwindSafe(|| self.call_convert_value(op))) {
+            Ok(v) => v,
+            Err(e) => Err(Error::from_panic(ruby, e)),
+        };
+        match res {
+            Ok(v) => v,
+            Err(e) => raise(e),
+        }
+    }
+}
+
+impl<Func, T, Res> VirtualVariable<T, Res, Result<(), Error>> for Func
+where
+    Func: FnMut(&Ruby, VariableOp<T>) -> Res,
+    T: TryConvert,
+    Res: ReturnValue,
+{
+    fn call(&mut self, ruby: &Ruby, op: VariableOp<T>) -> Result<Value, Error> {
+        (self)(ruby, op).into_return_value_with(ruby)
+    }
+
+    fn get(&mut self, ruby: &Ruby) -> Res {
+        (self)(ruby, VariableOp::Get())
+    }
+
+    fn set(&mut self, ruby: &Ruby, val: T) -> Result<(), Error> {
+        (self)(ruby, VariableOp::Set(val))
+            .into_return_value_with(ruby)
+            .map(|_| ())
+    }
 }
 
 /// Helper trait for wrapping a function as a Ruby method taking self and a

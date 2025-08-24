@@ -19,6 +19,8 @@
   prior to 4.1.
 - `Ruby::wrap_boxed` as a counterpart to `Ruby::wrap` that reuses an existing
   heap allocation.
+- `Ruby::define_virtual_variable` to define a 'virtual' variable backed by a
+  function.
 
 ### Changed
 - New `block`, `debug`, `encoding`, `fiber`, `mutex`, `numeric`, `process`,

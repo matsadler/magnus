@@ -526,7 +526,7 @@
 // * `rb_define_finalizer`:
 // * `rb_define_global_const`:
 //! * `rb_define_global_function`: [`Ruby::define_global_function`].
-// * `rb_define_hooked_variable`:
+//! * `rb_define_hooked_variable`: See [`Ruby::define_virtual_variable`].
 //! * `rb_define_method`: See [`Module::define_method`].
 //! * `rb_define_method_id`: [`Module::define_method`].
 //! * `rb_define_module`: [`Ruby::define_module`].
@@ -539,7 +539,7 @@
 // * `rb_define_readonly_variable`:
 //! * `rb_define_singleton_method`: [`Object::define_singleton_method`].
 //! * `rb_define_variable`: [`Ruby::define_variable`].
-// * `rb_define_virtual_variable`:
+//! * `rb_define_virtual_variable`: [`Ruby::define_virtual_variable`].
 // * `rb_deprecate_constant`:
 // * `rb_detach_process`:
 // * `rb_dir_getwd`:
@@ -1921,16 +1921,18 @@ pub mod value;
 use std::{
     ffi::{CString, c_int, c_void},
     mem::transmute,
+    ptr::null_mut,
 };
 
 #[cfg(feature = "r_match")]
 use ::rb_sys::rb_backref_get;
 use ::rb_sys::{
-    VALUE, rb_alias_variable, rb_call_super_kw, rb_current_receiver, rb_define_class,
-    rb_define_global_const, rb_define_global_function, rb_define_module, rb_define_variable,
-    rb_errinfo, rb_eval_string_protect, rb_require_string, rb_set_errinfo,
+    ID, VALUE, rb_alias_variable, rb_call_super_kw, rb_current_receiver, rb_define_class,
+    rb_define_global_const, rb_define_global_function, rb_define_hooked_variable, rb_define_module,
+    rb_define_variable, rb_errinfo, rb_eval_string_protect, rb_require_string, rb_set_errinfo,
 };
 pub use magnus_macros::{DataTypeFunctions, TypedData, init, wrap};
+use method::{InitReturn, ReturnValue, VirtualVariable};
 
 #[cfg(feature = "fiber")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fiber")))]
@@ -2170,6 +2172,16 @@ macro_rules! rb_assert {
     }};
 }
 
+/// The operation being performed on a virtual global variable.
+///
+/// See [`Ruby::define_virtual_variable`].
+pub enum VariableOp<T> {
+    /// A request to get the value of the variable.
+    Get(),
+    /// The operation is setting the value of the variable.
+    Set(T),
+}
+
 /// # Globals
 ///
 /// Functions for defining global variables, constants, etc, as well as
@@ -2284,6 +2296,181 @@ impl Ruby {
             self.qnil()
         })?;
         Ok(ptr)
+    }
+
+    /// Define a global variable backed by a function.
+    ///
+    /// # Examples
+    /// With a closure:
+    /// ```
+    /// use magnus::{Error, Ruby, Value, VariableOp, eval, rb_assert};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let mut value = 0;
+    ///     ruby.define_virtual_variable("example", |_: &Ruby, op: VariableOp<i32>| match op {
+    ///         VariableOp::Get() => {
+    ///             let tmp = value;
+    ///             value += 1;
+    ///             Some(tmp)
+    ///         }
+    ///         VariableOp::Set(new_val) => {
+    ///             value = new_val;
+    ///             None
+    ///         }
+    ///     })?;
+    ///
+    ///     rb_assert!(ruby, "$example == 0");
+    ///     rb_assert!(ruby, "$example == 1");
+    ///     let _: Value = eval("$example = 10")?;
+    ///     rb_assert!(ruby, "$example == 10");
+    ///     rb_assert!(ruby, "$example == 11");
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    /// With a struct:
+    /// ```
+    /// use magnus::{Error, Ruby, Value, eval, method::VirtualVariable, rb_assert};
+    ///
+    /// struct Var {
+    ///     value: i64,
+    /// }
+    ///
+    /// impl VirtualVariable<i64, i64, ()> for Var {
+    ///     fn get(&mut self, _: &Ruby) -> i64 {
+    ///         let tmp = self.value;
+    ///         self.value += 1;
+    ///         tmp
+    ///     }
+    ///
+    ///     fn set(&mut self, _: &Ruby, val: i64) {
+    ///         self.value = val
+    ///     }
+    /// }
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     ruby.define_virtual_variable("example", Var { value: 0 })?;
+    ///
+    ///     rb_assert!(ruby, "$example == 0");
+    ///     rb_assert!(ruby, "$example == 1");
+    ///     let _: Value = eval("$example = 10")?;
+    ///     rb_assert!(ruby, "$example == 10");
+    ///     rb_assert!(ruby, "$example == 11");
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    /// Storing a Ruby value:
+    /// ```
+    /// use magnus::{
+    ///     Error, RString, Ruby, Value, gc, method::VirtualVariable, prelude::*, rb_assert,
+    ///     value::Opaque,
+    /// };
+    ///
+    /// struct Var {
+    ///     value: Opaque<RString>,
+    /// }
+    ///
+    /// impl VirtualVariable<Value, Result<RString, Error>, Result<(), Error>> for Var {
+    ///     fn get(&mut self, ruby: &Ruby) -> Result<RString, Error> {
+    ///         let tmp = ruby.get_inner(self.value);
+    ///         self.value = tmp.funcall::<_, _, RString>("succ", ())?.into();
+    ///         Ok(tmp)
+    ///     }
+    ///
+    ///     fn set(&mut self, ruby: &Ruby, _: Value) -> Result<(), Error> {
+    ///         Err(Error::new(
+    ///             ruby.exception_name_error(),
+    ///             "read-only variable",
+    ///         ))
+    ///     }
+    ///
+    ///     fn register_address(&self, ruby: &Ruby) {
+    ///         // register `value` as containing a Ruby value to make sure
+    ///         // it's visible to the GC
+    ///         ruby.gc_register_address(&self.value)
+    ///     }
+    /// }
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     ruby.define_virtual_variable(
+    ///         "example",
+    ///         Var {
+    ///             value: ruby.str_new("a").into(),
+    ///         },
+    ///     )?;
+    ///
+    ///     rb_assert!(ruby, r#"$example == "a""#);
+    ///     rb_assert!(ruby, r#"$example == "b""#);
+    ///     rb_assert!(ruby, r#"$example == "c""#);
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn define_virtual_variable<H, GR, SV, SR>(&self, name: &str, hook: H) -> Result<(), Error>
+    where
+        H: VirtualVariable<SV, GR, SR> + Send,
+        GR: ReturnValue,
+        SV: TryConvert,
+        SR: InitReturn,
+    {
+        unsafe extern "C" fn static_getter<H, GR, SV, SR>(_: ID, data: *mut VALUE) -> VALUE
+        where
+            H: VirtualVariable<SV, GR, SR>,
+            GR: ReturnValue,
+            SV: TryConvert,
+            SR: InitReturn,
+        {
+            let hook = data as *mut H;
+            unsafe {
+                (*hook)
+                    .call_handle_error(&Ruby::get_unchecked(), VariableOp::Get())
+                    .as_rb_value()
+            }
+        }
+
+        unsafe extern "C" fn static_setter<H, GR, SV, SR>(val: VALUE, _: ID, data: *mut VALUE)
+        where
+            H: VirtualVariable<SV, GR, SR>,
+            GR: ReturnValue,
+            SV: TryConvert,
+            SR: InitReturn,
+        {
+            let hook = data as *mut H;
+            unsafe {
+                (*hook).call_handle_error(&Ruby::get_unchecked(), VariableOp::Set(Value::new(val)));
+            }
+        }
+
+        let name = CString::new(name).unwrap();
+        let boxed = Box::new(hook);
+        let ptr = if std::mem::size_of::<H>() == 0 {
+            // If hook doesn't close over any variables then it can be
+            // optimised away to a zero-sized type. Unfortunately Ruby doesn't
+            // like pointers to a zero-sized type (I think it tries to mark
+            // the value at the pointer as a potential object, so does a read,
+            // but the pointer is not to valid memory), so we give it null
+            // instead (Ruby does a null check).
+            // When hook is zero-sized later reads of this pointer will be
+            // optimised away, so we never read null.
+            null_mut::<VALUE>()
+        } else {
+            boxed.register_address(self);
+            Box::into_raw(boxed) as *mut VALUE
+        };
+        protect(|| unsafe {
+            rb_define_hooked_variable(
+                name.as_ptr(),
+                ptr,
+                Some(static_getter::<H, GR, SV, SR>),
+                Some(static_setter::<H, GR, SV, SR>),
+            );
+            self.qnil()
+        })?;
+        Ok(())
     }
 
     /// Alias the global variable `src` as `dst`.
