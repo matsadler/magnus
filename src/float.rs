@@ -13,7 +13,7 @@ use crate::value::Flonum;
 use crate::{
     Ruby,
     error::{Error, protect},
-    into_value::IntoValue,
+    into_value::{IntoValue, IntoValueFromNative},
     try_convert::TryConvert,
     value::{
         NonZeroValue, ReprValue, Value,
@@ -58,6 +58,31 @@ impl Ruby {
 
             Float::from_rb_value_unchecked(val)
         }
+    }
+}
+
+impl IntoValue for f32 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.float_from_f64(self as f64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for f32 {}
+
+impl IntoValue for f64 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.float_from_f64(self).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for f64 {}
+
+impl TryConvert for Value {
+    #[inline]
+    fn try_convert(val: Value) -> Result<Self, Error> {
+        Ok(val)
     }
 }
 

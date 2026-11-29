@@ -15,7 +15,7 @@ use crate::numeric::Numeric;
 use crate::{
     Ruby,
     error::{Error, protect},
-    into_value::IntoValue,
+    into_value::{IntoValue, IntoValueFromNative},
     r_bignum::RBignum,
     try_convert::TryConvert,
     value::{
@@ -163,6 +163,114 @@ impl Ruby {
         }
     }
 }
+
+impl IntoValue for i8 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i64(self as i64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for i8 {}
+
+impl IntoValue for i16 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i64(self as i64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for i16 {}
+
+impl IntoValue for i32 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i64(self as i64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for i32 {}
+
+impl IntoValue for i64 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i64(self).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for i64 {}
+
+impl IntoValue for i128 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i128(self).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for i128 {}
+
+impl IntoValue for isize {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_i64(self as i64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for isize {}
+
+impl IntoValue for u8 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u64(self as u64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for u8 {}
+
+impl IntoValue for u16 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u64(self as u64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for u16 {}
+
+impl IntoValue for u32 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u64(self as u64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for u32 {}
+
+impl IntoValue for u64 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u64(self).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for u64 {}
+
+impl IntoValue for u128 {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u128(self).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for u128 {}
+
+impl IntoValue for usize {
+    #[inline]
+    fn into_value_with(self, handle: &Ruby) -> Value {
+        handle.integer_from_u64(self as u64).into_value_with(handle)
+    }
+}
+
+unsafe impl IntoValueFromNative for usize {}
 
 /// A type wrapping either a [`Fixnum`] or a [`RBignum`].
 ///
