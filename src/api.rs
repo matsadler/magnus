@@ -60,6 +60,7 @@ use crate::{error::RubyUnavailableError, gvl_state::GvlState, value::ReprValue};
 /// * [`RBignum`](#rbignum) - big integers
 /// * [`RFloat`](#rfloat)
 /// * [`RHash`](#rhash)
+/// * [`RMatch`](#rmatch)
 /// * [`RModule`](#rmodule)
 /// * [`RRational`](#rrational)
 /// * [`RRegexp`](#rregexp)

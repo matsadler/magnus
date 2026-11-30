@@ -1,8 +1,8 @@
 use std::{ffi::c_int, fmt};
 
 use rb_sys::{
-    VALUE, rb_reg_backref_number, rb_reg_last_match, rb_reg_match_last, rb_reg_match_post,
-    rb_reg_match_pre, rb_reg_nth_defined, rb_reg_nth_match, ruby_value_type,
+    VALUE, rb_backref_get, rb_reg_backref_number, rb_reg_last_match, rb_reg_match_last,
+    rb_reg_match_post, rb_reg_match_pre, rb_reg_nth_defined, rb_reg_nth_match, ruby_value_type,
 };
 
 use crate::{
@@ -18,11 +18,50 @@ use crate::{
     },
 };
 
+/// # RMatch
+///
+/// Functions to acquire an instance of [`RMatch`].
+impl Ruby {
+    /// Returns the result of the most recent regexp match.
+    ///
+    /// See [`RRegexp::reg_match`](crate::RRegexp::reg_match) to match a
+    /// regexp.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let regexp = ruby.reg_new("b(.)r", Default::default())?;
+    ///     let result = regexp.reg_match("foo bar baz")?;
+    ///     assert_eq!(result, Some(4));
+    ///
+    ///     let match_data = ruby.backref_get().unwrap();
+    ///     assert_eq!(match_data.matched().to_string()?, String::from("bar"));
+    ///     assert_eq!(
+    ///         match_data.nth_match(1).map(|v| v.to_string().unwrap()),
+    ///         Some(String::from("a"))
+    ///     );
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn backref_get(&self) -> Option<RMatch> {
+        unsafe {
+            let value = Value::new(rb_backref_get());
+            (!value.is_nil()).then(|| RMatch::from_rb_value_unchecked(value.as_rb_value()))
+        }
+    }
+}
+
 /// A Value pointer to a RMatch struct, Ruby's internal representation of the
 /// MatchData returned from a regex match.
 ///
 /// See the [`ReprValue`] and [`Object`] traits for additional methods
-/// available on this type.
+/// available on this type. See [`Ruby`](Ruby#rmatch) for methods to acquire a
+/// `RMatch`.
 #[derive(Clone, Copy)]
 #[repr(transparent)]
 pub struct RMatch(NonZeroValue);

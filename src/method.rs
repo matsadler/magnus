@@ -15,8 +15,9 @@ use seq_macro::seq;
 #[cfg(feature = "debug")]
 use crate::debug::{DebugInspector, TracePoint};
 use crate::{
-    Ruby, VariableOp,
+    Ruby,
     error::{Error, IntoError, raise},
+    global::VariableOp,
     into_value::IntoValue,
     r_array::RArray,
     try_convert::TryConvert,

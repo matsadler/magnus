@@ -116,6 +116,9 @@ impl RRegexp {
 
     /// Returns the index (in characters) of the first match in `s`.
     ///
+    /// See [`Ruby::backref_get`] to get a [`RMatch`](crate::r_match::RMatch)
+    /// with the string and captures matched.
+    ///
     /// # Examples
     ///
     /// ```
