@@ -21,13 +21,9 @@
   heap allocation.
 - `Ruby::define_virtual_variable` to define a 'virtual' variable backed by a
   function.
-- Direct `jiff::ZonedDateTime` conversion and a reusable `time::JiffTimeZone` backing
-  type with the `jiff-zoned` feature. Public timezone registration remains
-  the responsibility of companion extensions.
-- The `jiff-magnus` companion gem provides `JiffTimezone` constructors, bundled
-  IANA timezone data, and Ruby `Time` name lookup. Applications can disable
-  automatic lookup registration or explicitly install it with
-  `JiffTimezone.register`.
+- The `jiff-zoned` feature converts between Ruby `Time` and `jiff::ZonedDateTime`.
+  Use `time::set_to_jiff_zone` and `time::set_from_jiff_zone` to integrate a
+  Ruby timezone library.
 
 ### Changed
 - The `jiff` and `jiff-zoned` features use Jiff 1.0. Zoned conversions use

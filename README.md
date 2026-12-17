@@ -406,6 +406,15 @@ and nanoseconds. Ruby times outside [Jiff's supported `Timestamp` range] raise
 
 [Jiff's supported `Timestamp` range]: https://docs.rs/jiff/latest/jiff/struct.Timestamp.html#associatedconstant.MIN
 
+##### `jiff::ZonedDateTime`
+
+Enable `jiff-zoned` to convert Ruby `Time` to Jiff 1.x `ZonedDateTime`.
+Magnus handles UTC and fixed offsets directly. For other times, register a
+function with `magnus::time::set_to_jiff_zone` to convert the value of
+`Time#zone` to `jiff::tz::TimeZone`. This can be a timezone object or an
+abbreviation. Abbreviations such as `PST` are ambiguous, so Magnus raises
+`TypeError` when no function is registered.
+
 ### Rust returning / passing values to Ruby
 
 See `magnus::IntoValue` for more details, plus `magnus::method::ReturnValue`
@@ -444,30 +453,18 @@ Magnus creates a UTC Ruby `Time` with the same instant and nanoseconds.
 
 ##### `jiff::ZonedDateTime`
 
-Enable `jiff-zoned` to accept and return Jiff 1.x `jiff::ZonedDateTime` directly. Magnus preserves
-the instant, nanoseconds, and timezone rules through `magnus::time::JiffTimeZone`,
-the native backing type for Ruby's timezone protocol. Magnus creates an anonymous
-Ruby class lazily and installs no public class, resolver, or initialization hook.
-If `JiffTimezone` inherits from this build's backing class, outgoing conversions
-use that public class. Otherwise, they use the internal class. Another build's
-class name or ABI version never permits attaching our private Rust payload.
+Enable `jiff-zoned` to convert Jiff 1.x `ZonedDateTime` to Ruby `Time`.
+Magnus preserves the instant and nanoseconds. UTC and fixed offsets convert
+directly. Other zones use the offset in effect at that instant, so the Ruby
+`Time` loses the zone's name and rules for future transitions.
 
-Companion extensions can subclass `JiffTimeZone::class(ruby)` and use
-`ruby.obj_wrap_as(JiffTimeZone::new(zone), subclass)` to expose public timezone
-constructors while reusing Magnus's conversions and callbacks.
+To preserve those rules, use `magnus::time::set_from_jiff_zone` to convert a
+Jiff timezone to an object that Ruby's `Time#getlocal` accepts. If the function
+or `getlocal` fails, Magnus warns and returns the same instant in UTC.
 
-We accept native UTC, numeric fixed offsets, and objects implementing the
-[public timezone TypedData ABI](src/include/magnus_timezone.h). Independently built
-extensions exchange a portable Jiff timezone string rather than private Rust
-data. Named zones use the receiving extension's database, so their rules may
-differ. Unnamed zones without a portable string retain their rules for Ruby
-callbacks but report `TypeError` when a foreign extension needs to reconstruct
-them. We reject unrelated timezone objects and string abbreviations.
-Local civil times in gaps or folds raise `ArgumentError`; converting an explicit
-instant preserves either fold occurrence. If Ruby rejects an outgoing zone,
-we warn and return the same instant in UTC. Named-zone Marshal restoration
-requires an application-provided resolver. Core Magnus does not bundle an IANA
-database; callers choose their Jiff database source.
+Register these Rust callbacks during extension initialization. Each linked
+copy of Magnus accepts one callback per direction. Gems that statically link
+separate copies of Magnus can choose different timezone libraries.
 
 We do not automatically convert Jiff civil or duration types.
 
@@ -611,7 +608,7 @@ magnus = { git = "https://github.com/matsadler/magnus.git" }
 | `gvl`        |         | `gvl`, `Ruby::nogvl`                     |
 | `io`         | ✔︎       | `io`                                     |
 | `jiff`       |         | Jiff timestamp conversions               |
-| `jiff-zoned` |         | Jiff zoned conversions and backing type  |
+| `jiff-zoned` |         | Jiff zoned datetime conversions          |
 | `mutex`      | ✔︎       | `Mutex`                                  |
 | `numeric`    | ✔︎       | `numeric`, `Numeric`                     |
 | `process`    | ✔︎       | `process`                                |
@@ -628,14 +625,6 @@ magnus = { git = "https://github.com/matsadler/magnus.git" }
 | `typed_data` | ✔︎       | `RTypedData`, `typed_data`, `TypedData`  |
 
 ## Crates that work with Magnus
-
-### jiff-magnus
-
-The workspace's [`jiff-magnus`](jiff-magnus/README.md) companion
-provides `JiffTimezone`, bundled timezone data, and a native initializer that
-runs when Ruby requires it. Its Ruby class extends Magnus's core
-`JiffTimeZone` backing type; Magnus provides direct `jiff::ZonedDateTime` conversion
-through the optional `jiff-zoned` feature.
 
 ### rb-sys
 

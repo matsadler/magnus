@@ -12,7 +12,7 @@ license = "MIT"
 exclude = [".github", ".gitignore"]
 
 [workspace]
-members = ["magnus-macros", "jiff-magnus"]
+members = ["magnus-macros"]
 exclude = [
     "examples/rust_blank/ext/rust_blank",
     "examples/custom_exception_ruby/ext/ahriman",
