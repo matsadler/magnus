@@ -21,8 +21,13 @@
   heap allocation.
 - `Ruby::define_virtual_variable` to define a 'virtual' variable backed by a
   function.
+- The `jiff-zoned` feature converts between Ruby `Time` and `jiff::ZonedDateTime`.
+  Use `time::set_to_jiff_zone` and `time::set_from_jiff_zone` to integrate a
+  Ruby timezone library.
 
 ### Changed
+- The `jiff` and `jiff-zoned` features use Jiff 1.0. Zoned conversions use
+  `jiff::ZonedDateTime`, the new name for Jiff's `Zoned` type.
 - New `block`, `debug`, `encoding`, `fiber`, `mutex`, `numeric`, `process`,
   `range`, `r_complex`, `r_file`, `r_match`, `r_rational`, `r_regexp`,
   `r_struct`, `thread`, `time`, and `typed_data` default features that can be

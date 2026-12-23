@@ -7,9 +7,21 @@
 //! raises `RangeError` with `"out of Time range"` for values outside
 //! [Jiff's supported timestamp range][jiff-timestamp-range].
 //!
+//! With `jiff-zoned`, Magnus handles UTC and fixed offsets directly. For other
+//! zones, `set_to_jiff_zone` maps `Time#zone` to a Jiff timezone. Without it,
+//! conversion raises `TypeError`. `set_from_jiff_zone` supplies a `Time#getlocal`
+//! argument, defaulting to the offset at that instant. If the callback or Ruby
+//! rejects a zone, `IntoValue` warns and preserves the instant in UTC.
+//!
 //! [jiff-timestamp-range]: https://docs.rs/jiff/latest/jiff/struct.Timestamp.html#associatedconstant.MIN
 //!
 //! See also [`Ruby`](Ruby#time) for more Time related methods.
+
+#[cfg(feature = "jiff-zoned")]
+mod jiff_zoned;
+#[cfg(feature = "jiff-zoned")]
+#[cfg_attr(docsrs, doc(cfg(feature = "jiff-zoned")))]
+pub use jiff_zoned::{SetFromZoneError, SetToZoneError, set_from_jiff_zone, set_to_jiff_zone};
 
 use std::{
     ffi::c_int,
@@ -354,19 +366,21 @@ impl IntoValue for SystemTime {
 }
 
 #[cfg(feature = "jiff")]
+fn jiff_timespec(timestamp: jiff::Timestamp) -> Timespec {
+    Timespec {
+        tv_sec: timestamp.as_second(),
+        tv_nsec: timestamp.subsec_nanosecond().into(),
+    }
+}
+
+#[cfg(feature = "jiff")]
 #[cfg_attr(docsrs, doc(cfg(feature = "jiff")))]
 impl IntoValue for jiff::Timestamp {
     #[inline]
     fn into_value_with(self, ruby: &Ruby) -> Value {
-        ruby.time_timespec_new(
-            Timespec {
-                tv_sec: self.as_second(),
-                tv_nsec: i64::from(self.subsec_nanosecond()),
-            },
-            Offset::utc(),
-        )
-        .expect("jiff timestamp to be in range for Ruby Time")
-        .as_value()
+        ruby.time_timespec_new(jiff_timespec(self), Offset::utc())
+            .expect("jiff timestamp to be in range for Ruby Time")
+            .as_value()
     }
 }
 

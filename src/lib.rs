@@ -118,7 +118,8 @@
 //! | `fiber`      | ✔︎       | [`fiber`], [`Fiber`]                          |
 //! | `gvl`        |         | [`gvl`], [`Ruby::nogvl`]                      |
 //! | `io`         | ✔︎       | [`io`]                                        |
-//! | `jiff`       |         | conversions for the jiff crate                |
+//! | `jiff`       |         | Jiff timestamp conversions                    |
+//! | `jiff-zoned` |         | Jiff zoned datetime conversions               |
 //! | `mutex`      | ✔︎       | [`Mutex`]                                     |
 //! | `numeric`    | ✔︎       | [`numeric`], [`Numeric`]                      |
 //! | `process`    | ✔︎       | [`process`]                                   |
