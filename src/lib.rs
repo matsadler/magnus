@@ -617,8 +617,8 @@
 //!   plus [`std::convert::From`].
 //! * `rb_enc_get_index`:
 //!   [`EncodingCapable::enc_get`](encoding::EncodingCapable::enc_get).
-// * `rb_enc_interned_str`:
-// * `rb_enc_interned_str_cstr`:
+//! * `rb_enc_interned_str`: [`Ruby::enc_interned_str`].
+//! * `rb_enc_interned_str_cstr`: See [`Ruby::enc_interned_str`].
 // * `rb_enc_isalnum`:
 // * `rb_enc_isalpha`:
 // * `rb_enc_isascii`:
@@ -939,8 +939,8 @@
 //! * `rb_intern`: [`std::convert::From`].
 //! * `rb_intern2`: [`std::convert::From`].
 //! * `rb_intern3`: [`std::convert::From`].
-// * `rb_interned_str`:
-// * `rb_interned_str_cstr`:
+//! * `rb_interned_str`: [`Ruby::interned_str`].
+//! * `rb_interned_str_cstr`: See [`Ruby::interned_str`].
 // * `rb_intern_const`:
 //! * `rb_intern_str`: [`std::convert::From`].
 // * `rb_interrupt`:

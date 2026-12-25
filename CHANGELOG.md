@@ -28,6 +28,8 @@
   global variables.
 - `Ruby::lastline_get`/`Ruby::lastline_set` to get/set the value of the last
   line read from io (aka `$_`).
+- `Ruby::interned_str` and `Ruby::enc_interned_str` for creating interned
+  frozen strings.
 
 ### Changed
 - The `jiff` and `jiff-zoned` features use Jiff 1.0. Zoned conversions use
