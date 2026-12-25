@@ -19,6 +19,7 @@ jobs:
           - "3.3"
           - "3.4"
           - "4.0"
+          - "4.1"
           - head
         rustup-toolchain:
           - "1.85"
