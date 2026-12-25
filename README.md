@@ -242,7 +242,7 @@ setting the `crate-type` attribute in your `Cargo.toml`.
 crate-type = ["cdylib"]
 
 [dependencies]
-magnus = "0.9"
+magnus = "0.10"
 ```
 
 When Ruby loads your extension it calls an 'init' function defined in your
@@ -326,7 +326,7 @@ To call Ruby from a Rust program, enable the `embed` feature:
 
 ```toml
 [dependencies]
-magnus = { version = "0.9", features = ["embed"] }
+magnus = { version = "0.10", features = ["embed"] }
 ```
 
 This enables linking to Ruby and gives access to the `embed` module.
@@ -583,7 +583,7 @@ Features can be selected in your `Cargo.toml` like so:
 
 ```toml
 [dependencies]
-magnus = { version = "0.9", default-features = false, features = ["block", "numeric", "typed_data"] }
+magnus = { version = "0.10", default-features = false, features = ["block", "numeric", "typed_data"] }
 ```
 
 As Ruby's development branch (often termed "Ruby head"), particularly through

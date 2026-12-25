@@ -2,17 +2,34 @@
 
 ## [Unreleased]
 ### Added
-- `Thread::tracepoint_new`.
-- `Ruby::thread_lock_native_thread`.
-- `Ruby::nogvl`.
+
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [0.10.0] - 2026-12-31
+### Added
+- `Thread::tracepoint_new` to trace a specific thread.
+- `Ruby::thread_lock_native_thread` to fix the current Ruby thread to a
+  dedicated native thread on M:N thread scheduler.
+- `Ruby::nogvl` allows for running a Rust function without holding the Ruby
+  Global VM Lock (GVL). 
 - Automatic, nanosecond-precision conversion between Ruby `Time` and
   `jiff::Timestamp` with the `jiff` feature.
-- `Ruby::path_to_class`.
+- `Ruby::path_to_class` will resolve a Foo::Bar::Baz style class path to an
+  existing class/module.
 - `Module::const_defined`, `Module::class_path`, `Module::mod_name`,
   `Module::set_class_path`, `Module::const_remove`.
 - `Module::const_get_at`, `Module::const_get_from`, `Module::const_defined_at`,
   `Module::const_defined_from`.
-- The `ImplModule` type.
+- The `ImplModule` type is known to be at least a Ruby `Module` (it could also
+  be a class).
 - New `embeddable` flag for `DataTypeBuilder` and the `#[wrap]` macro to advise
   Ruby a type may be directly embedded in a Ruby object (rather than the
   object holding a pointer to the type). This flag is a no-op on Ruby versions
@@ -698,7 +715,8 @@
 - Pre-built bindings for Ruby 2.6 - 3.1 on common platforms, build-time
   generated bindings otherwise.
 
-[Unreleased]: https://github.com/matsadler/magnus/compare/0.9.5...HEAD
+[Unreleased]: https://github.com/matsadler/magnus/compare/0.10.0...HEAD
+[0.10.0]: https://github.com/matsadler/magnus/compare/0.9.4...0.10.0
 [0.9.5]: https://github.com/matsadler/magnus/compare/0.9.4...0.9.5
 [0.9.4]: https://github.com/matsadler/magnus/compare/0.9.3...0.9.4
 [0.8.5]: https://github.com/matsadler/magnus/compare/0.8.4...0.8.5
