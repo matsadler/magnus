@@ -20,6 +20,6 @@ dependencies:
         repo_id: 260749683
     'ruby/setup-ruby@v1':
         ref: 'v1'
-        commit: 'sha1-b3aaceaef7e0ee231b499e7b5f49c03fc1d32199'
+        commit: 'sha1-c04864c8440636611d91260c6d4f607989d5d39e'
         owner_id: 210414
         repo_id: 231208785

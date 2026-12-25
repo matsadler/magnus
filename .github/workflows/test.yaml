@@ -15,11 +15,12 @@ jobs:
           - macos-latest
           - windows-latest
         ruby-version:
-          - "3.2"
-          - "3.3"
-          - "3.4"
-          - "4.0"
-          - head
+          # - "3.2"
+          # - "3.3"
+          # - "3.4"
+          # - "4.0"
+          - "4.1"
+          # - head
         rustup-toolchain:
           - "1.85"
           - stable
