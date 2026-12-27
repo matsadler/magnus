@@ -1,6 +1,6 @@
 use std::{
     borrow::Borrow,
-    ffi::{CStr, c_char, c_long},
+    ffi::{CStr, c_char},
     fmt,
     hash::{Hash, Hasher},
     marker::PhantomData,
@@ -17,6 +17,7 @@ use crate::{
     Ruby,
     error::Error,
     into_value::IntoValue,
+    rb_len_t,
     symbol::{IntoSymbol, Symbol},
     value::{StaticSymbol, Value, private::ReprValue as _},
 };
@@ -46,7 +47,7 @@ impl Ruby {
         Id::from_rb_id(unsafe {
             rb_intern3(
                 name.as_ptr() as *const c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 rb_utf8_encoding(),
             )
         })
@@ -72,7 +73,7 @@ impl Ruby {
         let res = unsafe {
             rb_check_id_cstr(
                 name.as_ptr() as *mut c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 rb_utf8_encoding(),
             )
         };

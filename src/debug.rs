@@ -5,7 +5,7 @@
 #[cfg(ruby_gte_3_3)]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::{
-    ffi::{c_int, c_long, c_void},
+    ffi::{c_int, c_void},
     fmt,
     marker::PhantomData,
     num::NonZero,
@@ -60,6 +60,7 @@ use crate::{
     object::Object,
     r_array::RArray,
     r_string::RString,
+    rb_len_t,
     try_convert::TryConvert,
     typed_data::{DataType, DataTypeBuilder, DataTypeFunctions},
     value::{
@@ -937,7 +938,10 @@ impl<'a> DebugInspector<'a> {
     /// Get Ruby's `self` for the frame at `index`.
     pub fn frame_self_get(self, index: usize) -> Result<Value, Error> {
         protect(|| unsafe {
-            Value::new(rb_debug_inspector_frame_self_get(self.ptr, index as c_long))
+            Value::new(rb_debug_inspector_frame_self_get(
+                self.ptr,
+                index as rb_len_t,
+            ))
         })
     }
 
@@ -946,7 +950,7 @@ impl<'a> DebugInspector<'a> {
         protect(|| unsafe {
             RClass::from_rb_value_unchecked(rb_debug_inspector_frame_class_get(
                 self.ptr,
-                index as c_long,
+                index as rb_len_t,
             ))
         })
     }
@@ -956,7 +960,7 @@ impl<'a> DebugInspector<'a> {
         protect(|| unsafe {
             Value::new(rb_debug_inspector_frame_binding_get(
                 self.ptr,
-                index as c_long,
+                index as rb_len_t,
             ))
         })
     }
@@ -964,7 +968,10 @@ impl<'a> DebugInspector<'a> {
     /// Get the `RubyVM::InstructionSequence` for the frame at `index`.
     pub fn frame_iseq_get(self, index: usize) -> Result<Option<Value>, Error> {
         protect(|| unsafe {
-            Value::new(rb_debug_inspector_frame_iseq_get(self.ptr, index as c_long))
+            Value::new(rb_debug_inspector_frame_iseq_get(
+                self.ptr,
+                index as rb_len_t,
+            ))
         })
         .map(|v| (!v.is_nil()).then_some(v))
     }
@@ -979,7 +986,7 @@ impl<'a> DebugInspector<'a> {
         protect(|| unsafe {
             Integer::from_rb_value_unchecked(rb_debug_inspector_frame_depth(
                 self.ptr,
-                index as c_long,
+                index as rb_len_t,
             ))
         })
         .and_then(|i| i.to_usize())

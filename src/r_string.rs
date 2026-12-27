@@ -3,7 +3,7 @@
 use std::{
     borrow::Cow,
     cmp::Ordering,
-    ffi::{CStr, CString, c_char, c_long},
+    ffi::{CStr, CString, c_char},
     fmt, io,
     path::{Path, PathBuf},
     slice, str,
@@ -34,6 +34,7 @@ use crate::{
     into_value::{IntoValue, IntoValueFromNative},
     object::Object,
     r_array::RArray,
+    rb_len_t,
     try_convert::TryConvert,
     value::{
         NonZeroValue, ReprValue, Value,
@@ -68,7 +69,7 @@ impl Ruby {
         let len = s.len();
         let ptr = s.as_ptr();
         unsafe {
-            RString::from_rb_value_unchecked(rb_utf8_str_new(ptr as *const c_char, len as c_long))
+            RString::from_rb_value_unchecked(rb_utf8_str_new(ptr as *const c_char, len as rb_len_t))
         }
     }
 
@@ -94,7 +95,10 @@ impl Ruby {
         let len = s.count_bytes();
         let ptr = s.as_ptr();
         unsafe {
-            RString::from_rb_value_unchecked(rb_str_new_static(ptr as *const c_char, len as c_long))
+            RString::from_rb_value_unchecked(rb_str_new_static(
+                ptr as *const c_char,
+                len as rb_len_t,
+            ))
         }
     }
 
@@ -122,7 +126,7 @@ impl Ruby {
         unsafe {
             RString::from_rb_value_unchecked(rb_utf8_str_new_static(
                 ptr as *const c_char,
-                len as c_long,
+                len as rb_len_t,
             ))
         }
     }
@@ -156,7 +160,7 @@ impl Ruby {
         unsafe {
             RString::from_rb_value_unchecked(rb_enc_str_new_static(
                 ptr as *const c_char,
-                len as c_long,
+                len as rb_len_t,
                 enc.into().as_ptr(),
             ))
         }
@@ -182,7 +186,7 @@ impl Ruby {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn str_buf_new(&self, n: usize) -> RString {
-        unsafe { RString::from_rb_value_unchecked(rb_str_buf_new(n as c_long)) }
+        unsafe { RString::from_rb_value_unchecked(rb_str_buf_new(n as rb_len_t)) }
     }
 
     /// Create a new Ruby string with capacity `n`.
@@ -234,7 +238,9 @@ impl Ruby {
     pub fn str_from_slice(&self, s: &[u8]) -> RString {
         let len = s.len();
         let ptr = s.as_ptr();
-        unsafe { RString::from_rb_value_unchecked(rb_str_new(ptr as *const c_char, len as c_long)) }
+        unsafe {
+            RString::from_rb_value_unchecked(rb_str_new(ptr as *const c_char, len as rb_len_t))
+        }
     }
 
     /// Create a new Ruby string from the Rust C string `s`.
@@ -301,7 +307,7 @@ impl Ruby {
         unsafe {
             RString::from_rb_value_unchecked(rb_enc_str_new(
                 ptr as *const c_char,
-                len as c_long,
+                len as rb_len_t,
                 enc.into().as_ptr(),
             ))
         }
@@ -622,7 +628,7 @@ impl RString {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn offset(self, pos: usize) -> usize {
-        unsafe { rb_str_offset(self.as_rb_value(), pos as c_long) as usize }
+        unsafe { rb_str_offset(self.as_rb_value(), pos as rb_len_t) as usize }
     }
 
     /// Returns true if the encoding for this string is UTF-8 or US-ASCII,
@@ -1323,7 +1329,7 @@ impl RString {
         let len = buf.len();
         let ptr = buf.as_ptr();
         unsafe {
-            rb_str_cat(self.as_rb_value(), ptr as *const c_char, len as c_long);
+            rb_str_cat(self.as_rb_value(), ptr as *const c_char, len as rb_len_t);
         }
     }
 
@@ -1421,8 +1427,8 @@ impl RString {
             unsafe {
                 rb_str_update(
                     self.as_rb_value(),
-                    beg as c_long,
-                    len as c_long,
+                    beg as rb_len_t,
+                    len as rb_len_t,
                     other.as_rb_value(),
                 )
             };
@@ -1494,7 +1500,7 @@ impl RString {
     /// ```
     pub fn drop_bytes(self, len: usize) -> Result<(), Error> {
         protect(|| {
-            unsafe { rb_str_drop_bytes(self.as_rb_value(), len as c_long) };
+            unsafe { rb_str_drop_bytes(self.as_rb_value(), len as rb_len_t) };
             Ruby::get_with(self).qnil()
         })?;
         Ok(())
@@ -1586,7 +1592,7 @@ impl RString {
     pub fn modify_expand(self, capa: usize) -> Result<(), Error> {
         protect(|| {
             unsafe {
-                rb_str_modify_expand(self.as_rb_value(), capa as c_long);
+                rb_str_modify_expand(self.as_rb_value(), capa as rb_len_t);
             }
             Ruby::get_with(self).qnil()
         })?;
@@ -1674,7 +1680,7 @@ impl RString {
     /// ```
     pub fn ellipsize(self, len: usize) -> Self {
         unsafe {
-            RString::from_rb_value_unchecked(rb_str_ellipsize(self.as_rb_value(), len as c_long))
+            RString::from_rb_value_unchecked(rb_str_ellipsize(self.as_rb_value(), len as rb_len_t))
         }
     }
 

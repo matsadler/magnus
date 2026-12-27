@@ -1990,3 +1990,10 @@ pub use crate::{
     r_typed_data::RTypedData,
     typed_data::{DataType, DataTypeFunctions, TypedData},
 };
+
+#[cfg(ruby_lt_4_1)]
+#[allow(non_camel_case_types)]
+pub(crate) type rb_len_t = std::ffi::c_long;
+
+#[cfg(ruby_gte_4_1)]
+pub(crate) use ::rb_sys::rb_len_t;

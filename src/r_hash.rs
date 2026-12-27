@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, HashMap},
     convert::Infallible,
-    ffi::{c_int, c_long},
+    ffi::c_int,
     fmt,
     hash::Hash,
     panic::AssertUnwindSafe,
@@ -22,6 +22,7 @@ use crate::{
     error::{Error, protect, raise},
     into_value::{IntoValue, IntoValueFromNative},
     object::Object,
+    rb_len_t,
     try_convert::{TryConvert, TryConvertOwned},
     value::{
         Fixnum, NonZeroValue, QUNDEF, ReprValue, Value,
@@ -129,7 +130,7 @@ impl Ruby {
     #[cfg(any(ruby_gte_3_2, docsrs))]
     #[cfg_attr(docsrs, doc(cfg(ruby_gte_3_2)))]
     pub fn hash_new_capa(&self, n: usize) -> RHash {
-        unsafe { RHash::from_rb_value_unchecked(rb_hash_new_capa(n as c_long)) }
+        unsafe { RHash::from_rb_value_unchecked(rb_hash_new_capa(n as rb_len_t)) }
     }
 
     /// Create a new `RHash` from a Rust iterator.
@@ -345,7 +346,7 @@ impl RHash {
     {
         let ptr = slice.as_ptr() as *const VALUE;
         protect(|| {
-            unsafe { rb_hash_bulk_insert(slice.len() as c_long, ptr, self.as_rb_value()) };
+            unsafe { rb_hash_bulk_insert(slice.len() as rb_len_t, ptr, self.as_rb_value()) };
             Ruby::get_with(self).qnil()
         })?;
         Ok(())

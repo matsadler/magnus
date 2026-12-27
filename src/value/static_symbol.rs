@@ -1,9 +1,4 @@
-use std::{
-    borrow::Borrow,
-    ffi::{c_char, c_long},
-    fmt,
-    hash::Hash,
-};
+use std::{borrow::Borrow, ffi::c_char, fmt, hash::Hash};
 
 use rb_sys::{
     VALUE, rb_check_id, rb_check_symbol_cstr, rb_id2sym, rb_utf8_encoding, ruby_value_type,
@@ -15,6 +10,7 @@ use crate::{
     Ruby,
     error::Error,
     into_value::IntoValue,
+    rb_len_t,
     symbol::Symbol,
     try_convert::{TryConvert, TryConvertOwned},
     value::{
@@ -72,7 +68,7 @@ impl Ruby {
         unsafe {
             let res = Value::new(rb_check_symbol_cstr(
                 name.as_ptr() as *mut c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 rb_utf8_encoding(),
             ));
             (!res.is_nil()).then(|| StaticSymbol::from_rb_value_unchecked(res.as_rb_value()))
