@@ -1916,6 +1916,13 @@ use crate::{
     value::{IntoId, ReprValue, private::ReprValue as _},
 };
 
+#[cfg(ruby_lt_4_1)]
+#[allow(non_camel_case_types)]
+pub(crate) type rb_len_t = std::ffi::c_long;
+
+#[cfg(ruby_gte_4_1)]
+pub(crate) use ::rb_sys::rb_len_t;
+
 /// Evaluate a literal string of Ruby code with the given local variables.
 ///
 /// Any type that implements [`IntoValue`] can be passed to Ruby.

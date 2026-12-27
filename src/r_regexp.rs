@@ -1,7 +1,7 @@
 //! Types for working with Ruby’s Regexp class.
 
 use std::{
-    ffi::{c_char, c_int, c_long, c_uint},
+    ffi::{c_char, c_int, c_uint},
     fmt,
 };
 
@@ -15,6 +15,7 @@ use crate::{
     error::{Error, protect},
     into_value::IntoValue,
     r_string::{IntoRString, RString},
+    rb_len_t,
     try_convert::TryConvert,
     value::{
         NonZeroValue, ReprValue, Value,
@@ -49,7 +50,7 @@ impl Ruby {
         protect(|| unsafe {
             RRegexp::from_rb_value_unchecked(rb_enc_reg_new(
                 pattern.as_ptr() as *const c_char,
-                pattern.len() as c_long,
+                pattern.len() as rb_len_t,
                 self.utf8_encoding().as_ptr(),
                 opts.0 as c_int,
             ))

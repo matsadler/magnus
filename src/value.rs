@@ -48,6 +48,7 @@ use crate::{
     numeric::Numeric,
     r_bignum::RBignum,
     r_string::RString,
+    rb_len_t,
     symbol::{IntoSymbol, Symbol},
     try_convert::{TryConvert, TryConvertOwned},
 };
@@ -2951,7 +2952,7 @@ impl Ruby {
         unsafe {
             let res = Value::new(rb_check_symbol_cstr(
                 name.as_ptr() as *mut c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 self.utf8_encoding().as_ptr(),
             ));
             (!res.is_nil()).then(|| StaticSymbol::from_rb_value_unchecked(res.as_rb_value()))
@@ -3184,7 +3185,7 @@ impl Ruby {
         Id::from_rb_id(unsafe {
             rb_intern3(
                 name.as_ptr() as *const c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 self.utf8_encoding().as_ptr(),
             )
         })
@@ -3210,7 +3211,7 @@ impl Ruby {
         let res = unsafe {
             rb_check_id_cstr(
                 name.as_ptr() as *mut c_char,
-                name.len() as c_long,
+                name.len() as rb_len_t,
                 self.utf8_encoding().as_ptr(),
             )
         };

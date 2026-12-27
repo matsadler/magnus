@@ -1,6 +1,6 @@
 //! Types and functions for working with Ruby’s Array class.
 
-use std::{cmp::Ordering, convert::Infallible, ffi::c_long, fmt, marker::PhantomData, slice};
+use std::{cmp::Ordering, convert::Infallible, fmt, marker::PhantomData, slice};
 
 #[cfg(ruby_gte_3_2)]
 use rb_sys::rb_ary_hidden_new;
@@ -24,6 +24,7 @@ use crate::{
     into_value::{IntoValue, IntoValueFromNative},
     object::Object,
     r_string::{IntoRString, RString},
+    rb_len_t,
     try_convert::{TryConvert, TryConvertOwned},
     value::{
         NonZeroValue, ReprValue, Value,
@@ -73,7 +74,7 @@ impl Ruby {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn ary_new_capa(&self, n: usize) -> RArray {
-        unsafe { RArray::from_rb_value_unchecked(rb_ary_new_capa(n as c_long)) }
+        unsafe { RArray::from_rb_value_unchecked(rb_ary_new_capa(n as rb_len_t)) }
     }
 
     /// Create a new `RArray` from a Rust vector.
@@ -139,7 +140,7 @@ impl Ruby {
     {
         let ptr = slice.as_ptr() as *const VALUE;
         unsafe {
-            RArray::from_rb_value_unchecked(rb_ary_new_from_values(slice.len() as c_long, ptr))
+            RArray::from_rb_value_unchecked(rb_ary_new_from_values(slice.len() as rb_len_t, ptr))
         }
     }
 
@@ -482,7 +483,9 @@ impl RArray {
     /// ```
     pub fn dup(self) -> Self {
         // rb_ary_subseq does a cheap copy-on-write
-        unsafe { Self::from_rb_value_unchecked(rb_ary_subseq(self.as_rb_value(), 0, c_long::MAX)) }
+        unsafe {
+            Self::from_rb_value_unchecked(rb_ary_subseq(self.as_rb_value(), 0, rb_len_t::MAX))
+        }
     }
 
     /// Return the number of entries in `self` as a Rust [`usize`].
@@ -603,7 +606,9 @@ impl RArray {
         T: ReprValue,
     {
         let ptr = s.as_ptr() as *const VALUE;
-        protect(|| unsafe { Value::new(rb_ary_cat(self.as_rb_value(), ptr, s.len() as c_long)) })?;
+        protect(|| unsafe {
+            Value::new(rb_ary_cat(self.as_rb_value(), ptr, s.len() as rb_len_t))
+        })?;
         Ok(())
     }
 
@@ -901,7 +906,7 @@ impl RArray {
     where
         T: TryConvert,
     {
-        protect(|| unsafe { Value::new(rb_ary_delete_at(self.as_rb_value(), index as c_long)) })
+        protect(|| unsafe { Value::new(rb_ary_delete_at(self.as_rb_value(), index as rb_len_t)) })
             .and_then(TryConvert::try_convert)
     }
 
@@ -953,7 +958,7 @@ impl RArray {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn resize(self, len: usize) -> Result<(), Error> {
-        protect(|| unsafe { Value::new(rb_ary_resize(self.as_rb_value(), len as c_long)) })?;
+        protect(|| unsafe { Value::new(rb_ary_resize(self.as_rb_value(), len as rb_len_t)) })?;
         Ok(())
     }
 
@@ -1015,7 +1020,7 @@ impl RArray {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn rotate(self, rot: isize) -> Result<(), Error> {
-        protect(|| unsafe { Value::new(rb_ary_rotate(self.as_rb_value(), rot as c_long)) })?;
+        protect(|| unsafe { Value::new(rb_ary_rotate(self.as_rb_value(), rot as rb_len_t)) })?;
         Ok(())
     }
 
@@ -1279,7 +1284,7 @@ impl RArray {
         unsafe {
             T::try_convert(Value::new(rb_ary_entry(
                 self.as_rb_value(),
-                offset as c_long,
+                offset as rb_len_t,
             )))
         }
     }
@@ -1319,7 +1324,7 @@ impl RArray {
         let handle = Ruby::get_with(self);
         let val = handle.into_value(val);
         protect(|| {
-            unsafe { rb_ary_store(self.as_rb_value(), offset as c_long, val.as_rb_value()) };
+            unsafe { rb_ary_store(self.as_rb_value(), offset as rb_len_t, val.as_rb_value()) };
             handle.qnil()
         })?;
         Ok(())
@@ -1423,8 +1428,8 @@ impl RArray {
         unsafe {
             let val = Value::new(rb_ary_subseq(
                 self.as_rb_value(),
-                offset as c_long,
-                length as c_long,
+                offset as rb_len_t,
+                length as rb_len_t,
             ));
             (!val.is_nil()).then(|| Self::from_rb_value_unchecked(val.as_rb_value()))
         }
