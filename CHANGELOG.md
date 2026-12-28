@@ -13,6 +13,10 @@
 
 ### Security
 
+## [0.9.5] - 2026-12-27
+### Fixed
+- Fixed compilation error with Ruby 4.1 on Windows.
+
 ## [0.9.4] - 2026-11-14
 ### Fixed
 - `Ruby::warning`'s argument is no longer treated as a `printf` style format
@@ -616,7 +620,8 @@
 - Pre-built bindings for Ruby 2.6 - 3.1 on common platforms, build-time
   generated bindings otherwise.
 
-[Unreleased]: https://github.com/matsadler/magnus/compare/0.9.4...HEAD
+[Unreleased]: https://github.com/matsadler/magnus/compare/0.9.5...0.9
+[0.9.4]: https://github.com/matsadler/magnus/compare/0.9.4...0.9.5
 [0.9.4]: https://github.com/matsadler/magnus/compare/0.9.3...0.9.4
 [0.9.3]: https://github.com/matsadler/magnus/compare/0.9.2...0.9.3
 [0.9.2]: https://github.com/matsadler/magnus/compare/0.9.1...0.9.2
