@@ -617,8 +617,8 @@
 //!   plus [`std::convert::From`].
 //! * `rb_enc_get_index`:
 //!   [`EncodingCapable::enc_get`](encoding::EncodingCapable::enc_get).
-// * `rb_enc_interned_str`:
-// * `rb_enc_interned_str_cstr`:
+//! * `rb_enc_interned_str`: [`Ruby::intern_str`].
+//! * `rb_enc_interned_str_cstr`: See [`Ruby::intern_str`].
 // * `rb_enc_isalnum`:
 // * `rb_enc_isalpha`:
 // * `rb_enc_isascii`:

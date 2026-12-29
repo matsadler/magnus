@@ -12,13 +12,13 @@ use std::{
 use std::{iter::Iterator, mem::transmute, ptr};
 
 use rb_sys::{
-    self, RSTRING_LEN, RSTRING_PTR, VALUE, rb_str_buf_append, rb_str_buf_new, rb_str_capacity,
-    rb_str_cat, rb_str_cmp, rb_str_comparable, rb_str_drop_bytes, rb_str_dump, rb_str_ellipsize,
-    rb_str_modify_expand, rb_str_new, rb_str_new_cstr, rb_str_new_frozen, rb_str_new_shared,
-    rb_str_new_static, rb_str_offset, rb_str_plus, rb_str_replace, rb_str_scrub,
+    self, RSTRING_LEN, RSTRING_PTR, VALUE, rb_enc_interned_str, rb_str_buf_append, rb_str_buf_new,
+    rb_str_capacity, rb_str_cat, rb_str_cmp, rb_str_comparable, rb_str_drop_bytes, rb_str_dump,
+    rb_str_ellipsize, rb_str_modify_expand, rb_str_new, rb_str_new_cstr, rb_str_new_frozen,
+    rb_str_new_shared, rb_str_new_static, rb_str_offset, rb_str_plus, rb_str_replace, rb_str_scrub,
     rb_str_shared_replace, rb_str_split, rb_str_strlen, rb_str_times, rb_str_to_interned_str,
-    rb_str_to_str, rb_str_update, rb_utf8_str_new, rb_utf8_str_new_static, ruby_rstring_flags,
-    ruby_value_type,
+    rb_str_to_str, rb_str_update, rb_utf8_encoding, rb_utf8_str_new, rb_utf8_str_new_static,
+    ruby_rstring_flags, ruby_value_type,
 };
 #[cfg(feature = "encoding")]
 use rb_sys::{
@@ -70,6 +70,41 @@ impl Ruby {
         let ptr = s.as_ptr();
         unsafe {
             RString::from_rb_value_unchecked(rb_utf8_str_new(ptr as *const c_char, len as rb_len_t))
+        }
+    }
+
+    /// Return the interned UTF-8 Ruby string for `s`.
+    ///
+    /// If Ruby has already interned `s` as UTF-8, it returns the same frozen
+    /// string. Otherwise, Ruby copies `s` into a new frozen string.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, prelude::*, rb_assert};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let key = ruby.intern_str("café");
+    ///     assert!(key.is_interned());
+    ///     assert!(key.is_frozen());
+    ///     rb_assert!(ruby, "key.encoding == Encoding::UTF_8", key);
+    ///
+    ///     let name = String::from("café");
+    ///     assert_eq!(key.to_string()?, name);
+    ///     let other = ruby.intern_str(&name);
+    ///     rb_assert!(ruby, "key.equal?(other)", key, other);
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn intern_str(&self, s: &str) -> RString {
+        unsafe {
+            RString::from_rb_value_unchecked(rb_enc_interned_str(
+                s.as_ptr() as *const c_char,
+                s.len() as rb_len_t,
+                rb_utf8_encoding(),
+            ))
         }
     }
 
