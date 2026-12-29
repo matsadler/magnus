@@ -1,9 +1,14 @@
 #![cfg(feature = "jiff-zoned")]
 
-use jiff::tz::{Offset, TimeZone};
-use jiff::{Timestamp, ZonedDateTime};
-use magnus::time::{set_from_jiff_zone, set_to_jiff_zone};
-use magnus::{Error, Ruby, TryConvert, function, rb_assert, value::ReprValue};
+use jiff::{
+    Timestamp, ZonedDateTime,
+    tz::{Offset, TimeZone},
+};
+use magnus::{
+    Error, Ruby, TryConvert, function, rb_assert,
+    time::{set_from_jiff_zone, set_to_jiff_zone},
+    value::ReprValue,
+};
 
 #[test]
 fn zoned_conversions() {

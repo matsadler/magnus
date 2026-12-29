@@ -11,7 +11,8 @@ use rb_sys::rb_io_mode;
 use rb_sys::{
     FMODE_APPEND, FMODE_BINMODE, FMODE_CREATE, FMODE_DUPLEX, FMODE_EXCL, FMODE_READABLE,
     FMODE_READWRITE, FMODE_SETENC_BY_BOM, FMODE_SYNC, FMODE_TEXTMODE, FMODE_TRUNC, FMODE_TTY,
-    FMODE_WRITABLE, OnigEncodingTypeST, VALUE, rb_io_extract_modeenc,
+    FMODE_WRITABLE, OnigEncodingTypeST, VALUE, rb_io_extract_modeenc, rb_lastline_get,
+    rb_lastline_set,
 };
 #[cfg(ruby_gte_3_3)]
 use rb_sys::{FMODE_EXTERNAL, rb_io_encoding};
@@ -20,6 +21,8 @@ use crate::{
     RHash, Ruby,
     encoding::{Encoding, RbEncoding},
     error::{Error, protect},
+    into_value::IntoValue,
+    try_convert::TryConvert,
     value::{ReprValue, Value, private::ReprValue as _},
 };
 
@@ -155,6 +158,29 @@ pub struct IoEncoding {
 ///
 /// See also [`IoEncoding`] type and [`FMode`] type.
 impl Ruby {
+    /// Get the value of the last line read from io, aka `$_`.
+    pub fn lastline_get<T>(&self) -> Result<T, Error>
+    where
+        T: TryConvert,
+    {
+        protect(|| unsafe { Value::new(rb_lastline_get()) }).and_then(TryConvert::try_convert)
+    }
+
+    /// Set the value of the last line read from io, aka `$_`.
+    pub fn lastline_set<T>(&self, value: T) -> Result<(), Error>
+    where
+        T: IntoValue,
+    {
+        let value = self.into_value(value);
+        protect(|| {
+            unsafe {
+                rb_lastline_set(value.as_rb_value());
+            }
+            self.qnil()
+        })?;
+        Ok(())
+    }
+
     /// Extract open flags and IO encoding metadata from a Ruby method call.
     ///
     /// This wraps Ruby's `rb_io_extract_modeenc` function, which parses `mode`, `perm`, and `options`

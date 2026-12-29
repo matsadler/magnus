@@ -24,6 +24,10 @@
 - The `jiff-zoned` feature converts between Ruby `Time` and `jiff::ZonedDateTime`.
   Use `time::set_to_jiff_zone` and `time::set_from_jiff_zone` to integrate a
   Ruby timezone library.
+- `Ruby::gv_get`, `Ruby::gv_set`, and `Ruby::global_variables` to get/set
+  global variables.
+- `Ruby::lastline_get`/`Ruby::lastline_set` to get/set the value of the last
+  line read from io (aka `$_`).
 
 ### Changed
 - The `jiff` and `jiff-zoned` features use Jiff 1.0. Zoned conversions use

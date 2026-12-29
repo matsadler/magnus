@@ -19,16 +19,15 @@
 
 #[cfg(feature = "jiff-zoned")]
 mod jiff_zoned;
-#[cfg(feature = "jiff-zoned")]
-#[cfg_attr(docsrs, doc(cfg(feature = "jiff-zoned")))]
-pub use jiff_zoned::{SetFromZoneError, SetToZoneError, set_from_jiff_zone, set_to_jiff_zone};
-
 use std::{
     ffi::c_int,
     fmt,
     time::{Duration, SystemTime},
 };
 
+#[cfg(feature = "jiff-zoned")]
+#[cfg_attr(docsrs, doc(cfg(feature = "jiff-zoned")))]
+pub use jiff_zoned::{SetFromZoneError, SetToZoneError, set_from_jiff_zone, set_to_jiff_zone};
 use rb_sys::{
     VALUE, rb_time_nano_new, rb_time_new, rb_time_timespec, rb_time_timespec_new,
     rb_time_utc_offset, timespec,

@@ -9,7 +9,8 @@ use std::{
 use ::rb_sys::{
     ID, VALUE, rb_alias_variable, rb_call_super_kw, rb_current_receiver, rb_define_class,
     rb_define_global_const, rb_define_global_function, rb_define_hooked_variable, rb_define_module,
-    rb_define_variable, rb_errinfo, rb_eval_string_protect, rb_require_string, rb_set_errinfo,
+    rb_define_variable, rb_errinfo, rb_eval_string_protect, rb_f_global_variables, rb_gv_get,
+    rb_gv_set, rb_require_string, rb_set_errinfo,
 };
 
 use crate::{
@@ -20,6 +21,7 @@ use crate::{
     into_value::{self, ArgList, IntoValue},
     method::{InitReturn, Method, ReturnValue, VirtualVariable},
     module::RModule,
+    r_array::RArray,
     r_string::IntoRString,
     try_convert::TryConvert,
     value::{IntoId, ReprValue, Value, private::ReprValue as _},
@@ -277,6 +279,92 @@ impl Ruby {
             .map(|c| unsafe { ExceptionClass::from_value_unchecked(c.as_value()) })
     }
 
+    /// Get the value for the global variable `name`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, Value};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let _: Value = ruby.eval(r#"$example = "test""#)?;
+    ///
+    ///     let s: String = ruby.gv_get("$example")?;
+    ///     assert_eq!(s, "test");
+    ///
+    ///     // the $ in the name is not required
+    ///     let s: String = ruby.gv_get("example")?;
+    ///     assert_eq!(s, "test");
+    ///
+    ///     let x: Option<String> = ruby.gv_get("$nonexistant")?;
+    ///     assert!(x.is_none());
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn gv_get<T>(&self, name: &str) -> Result<T, Error>
+    where
+        T: TryConvert,
+    {
+        let name = CString::new(name).unwrap();
+        protect(|| unsafe { Value::new(rb_gv_get(name.as_ptr())) })
+            .and_then(TryConvert::try_convert)
+    }
+
+    /// Set the value for the global variable `name`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, rb_assert};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     ruby.gv_set("$example", "test")?;
+    ///     rb_assert!(r#"$example == "test""#);
+    ///
+    ///     // the $ in the name is not required
+    ///     ruby.gv_set("example", "test2")?;
+    ///     rb_assert!(r#"$example == "test2""#);
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn gv_set<T>(&self, name: &str, value: T) -> Result<(), Error>
+    where
+        T: IntoValue,
+    {
+        let name = CString::new(name).unwrap();
+        let value = self.into_value(value);
+        protect(|| {
+            unsafe {
+                rb_gv_set(name.as_ptr(), value.as_rb_value());
+            }
+            self.qnil()
+        })?;
+        Ok(())
+    }
+
+    /// Return a list of names of global variables.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let global_variables = ruby.global_variables()?;
+    ///     assert!(global_variables.includes(ruby.to_symbol("$0")));
+    ///     assert!(global_variables.includes(ruby.to_symbol("$stdin")));
+    ///     assert!(global_variables.includes(ruby.to_symbol("$stdout")));
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn global_variables(&self) -> Result<RArray, Error> {
+        protect(|| unsafe { RArray::from_rb_value_unchecked(rb_f_global_variables()) })
+    }
+
     /// Define a global variable.
     ///
     /// # Examples
@@ -382,8 +470,7 @@ impl Ruby {
     /// Storing a Ruby value:
     /// ```
     /// use magnus::{
-    ///     Error, RString, Ruby, Value, gc, method::VirtualVariable, prelude::*, rb_assert,
-    ///     value::Opaque,
+    ///     Error, RString, Ruby, Value, method::VirtualVariable, prelude::*, rb_assert, value::Opaque,
     /// };
     ///
     /// struct Var {

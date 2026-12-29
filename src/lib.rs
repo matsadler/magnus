@@ -835,7 +835,7 @@
 // * `rb_f_abort`:
 // * `rb_f_exec`:
 // * `rb_f_exit`:
-// * `rb_f_global_variables`:
+//! * `rb_f_global_variables`: [`Ruby::global_variables`].
 // * `rb_f_kill`:
 // * `rb_f_notimplement`:
 // * `rb_f_require`:
@@ -884,8 +884,8 @@
 // * `rb_gvar_val_getter`:
 // * `rb_gvar_val_marker`:
 // * `rb_gvar_val_setter`:
-// * `rb_gv_get`:
-// * `rb_gv_set`:
+//! * `rb_gv_get`: [`Ruby::gv_get`].
+//! * `rb_gv_set`: [`Ruby::gv_set`].
 //!
 //! # `rb_h`
 // * `rb_Hash`:
@@ -1034,8 +1034,8 @@
 // * `rb_keyword_given_p`:
 //!
 //! ## `rb_l`
-// * `rb_lastline_get`:
-// * `rb_lastline_set`:
+//! * `rb_lastline_get`: [`Ruby::lastline_get`].
+//! * `rb_lastline_set`: [`Ruby::lastline_set`].
 // * `rb_last_status_get`:
 // * `rb_last_status_set`:
 // * `RB_LIKELY`:
