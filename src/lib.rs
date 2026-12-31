@@ -567,7 +567,7 @@
 // * `rb_econv_open_exc`:
 // * `rb_econv_open_opts`:
 // * `rb_econv_prepare_options`:
-// * `rb_econv_prepare_opts`:
+//! * `rb_econv_prepare_opts`: [`RString::encode_with_options`].
 // * `rb_econv_putback`:
 // * `rb_econv_putbackable`:
 // * `rb_econv_set_replacement`:
@@ -1426,7 +1426,7 @@
 // * `rb_str_dup`:
 //! * `rb_str_dup_frozen`: See [`RString::new_frozen`].
 //! * `rb_str_ellipsize`: [`RString::ellipsize`].
-// * `rb_str_encode`:
+//! * `rb_str_encode`: [`RString::encode`] and [`RString::encode_with_options`].
 // * `rb_str_encode_ospath`:
 // * `rb_str_equal`:
 // * `rb_str_export`:
