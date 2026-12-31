@@ -17,6 +17,12 @@ Ruby code from a Rust binary.
 [Compatibility]: #compatibility
 [Cargo Features]: #cargo-features
 
+## Sponsors/Support
+
+Support this project by becoming a
+[sponsor](https://github.com/sponsors/matsadler), or
+[reach out](mailto:mat@sourcetagsandcodes.com) for commercial support.
+
 ## Examples
 
 ### Defining Methods
