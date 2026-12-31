@@ -12,18 +12,18 @@ use std::{
 use std::{iter::Iterator, mem::transmute, ptr};
 
 use rb_sys::{
-    self, RSTRING_LEN, RSTRING_PTR, VALUE, rb_interned_str, rb_str_buf_append, rb_str_buf_new,
+    self, RSTRING_LEN, RSTRING_PTR, VALUE, rb_enc_interned_str, rb_str_buf_append, rb_str_buf_new,
     rb_str_capacity, rb_str_cat, rb_str_cmp, rb_str_comparable, rb_str_drop_bytes, rb_str_dump,
     rb_str_ellipsize, rb_str_modify_expand, rb_str_new, rb_str_new_cstr, rb_str_new_frozen,
     rb_str_new_shared, rb_str_new_static, rb_str_offset, rb_str_plus, rb_str_replace, rb_str_scrub,
     rb_str_shared_replace, rb_str_split, rb_str_strlen, rb_str_times, rb_str_to_interned_str,
-    rb_str_to_str, rb_str_update, rb_utf8_str_new, rb_utf8_str_new_static, ruby_rstring_flags,
-    ruby_value_type,
+    rb_str_to_str, rb_str_update, rb_utf8_encoding, rb_utf8_str_new, rb_utf8_str_new_static,
+    ruby_rstring_flags, ruby_value_type,
 };
 #[cfg(feature = "encoding")]
 use rb_sys::{
-    rb_enc_interned_str, rb_enc_str_coderange, rb_enc_str_new, rb_enc_str_new_static,
-    rb_str_conv_enc, ruby_coderange_type,
+    rb_enc_str_coderange, rb_enc_str_new, rb_enc_str_new_static, rb_str_conv_enc,
+    ruby_coderange_type,
 };
 
 #[cfg(feature = "encoding")]
@@ -166,14 +166,12 @@ impl Ruby {
         }
     }
 
-    /// Create a new frozen interned Ruby string from the static C string `s`.
+    /// Create a new frozen interned Ruby string.
     ///
     /// Finds or creates an interned string. Interned strings with the same
     /// value will use the same backing memory.
     ///
-    /// With Ruby 3.4 and up the Ruby string's encoding will be US-ASCII if all
-    /// bytes are in the range 0–127, BINARY otherwise. For Ruby 3.3 and below
-    /// the encoding will be US-ASCII.
+    /// The encoding of the Ruby string will be UTF-8.
     ///
     /// # Examples
     ///
@@ -181,28 +179,28 @@ impl Ruby {
     /// use magnus::{Error, Ruby, rb_assert};
     ///
     /// fn example(ruby: &Ruby) -> Result<(), Error> {
-    ///     let val = ruby.interned_str(c"example");
+    ///     let val = ruby.interned_str("example");
     ///     assert!(val.is_interned());
     ///     rb_assert!(ruby, r#"val == "example""#, val);
-    ///     rb_assert!(ruby, r#"val.encoding == Encoding::US_ASCII"#, val);
-    ///
-    ///     let val = ruby.interned_str(c"café");
-    /// #   #[cfg(ruby_gte_3_4)]
-    ///     rb_assert!(ruby, r#"val.encoding == Encoding::ASCII_8BIT"#, val);
+    ///     rb_assert!(ruby, r#"val.encoding == Encoding::UTF_8"#, val);
     ///
     ///     Ok(())
     /// }
     /// # Ruby::init(example).unwrap()
     /// ```
-    pub fn interned_str(&self, s: &'static CStr) -> RString {
-        let len = s.count_bytes();
+    pub fn interned_str(&self, s: &str) -> RString {
+        let len = s.len();
         let ptr = s.as_ptr();
         unsafe {
-            RString::from_rb_value_unchecked(rb_interned_str(ptr as *const c_char, len as rb_len_t))
+            RString::from_rb_value_unchecked(rb_enc_interned_str(
+                ptr as *const c_char,
+                len as rb_len_t,
+                rb_utf8_encoding(),
+            ))
         }
     }
 
-    /// Create a new frozen interned Ruby string from the static C string `s`.
+    /// Create a new frozen interned Ruby string.
     ///
     /// Finds or creates an interned string. Interned strings with the same
     /// value will use the same backing memory.
@@ -216,10 +214,10 @@ impl Ruby {
     /// use magnus::{Error, Ruby, rb_assert};
     ///
     /// fn example(ruby: &Ruby) -> Result<(), Error> {
-    ///     let val = ruby.enc_interned_str(c"example", ruby.utf8_encoding());
+    ///     let val = ruby.enc_interned_str("example", ruby.usascii_encoding());
     ///     assert!(val.is_interned());
     ///     rb_assert!(ruby, r#"val == "example""#, val);
-    ///     rb_assert!(ruby, r#"val.encoding == Encoding::UTF_8"#, val);
+    ///     rb_assert!(ruby, r#"val.encoding == Encoding::US_ASCII"#, val);
     ///
     ///     Ok(())
     /// }
@@ -227,11 +225,13 @@ impl Ruby {
     /// ```
     #[cfg(feature = "encoding")]
     #[cfg_attr(docsrs, doc(cfg(feature = "encoding")))]
-    pub fn enc_interned_str<E>(&self, s: &'static CStr, enc: E) -> RString
+    pub fn enc_interned_str<T, E>(&self, s: T, enc: E) -> RString
     where
+        T: AsRef<[u8]>,
         E: Into<RbEncoding>,
     {
-        let len = s.count_bytes();
+        let s = s.as_ref();
+        let len = s.len();
         let ptr = s.as_ptr();
         unsafe {
             RString::from_rb_value_unchecked(rb_enc_interned_str(

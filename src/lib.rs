@@ -939,7 +939,7 @@
 //! * `rb_intern`: [`std::convert::From`].
 //! * `rb_intern2`: [`std::convert::From`].
 //! * `rb_intern3`: [`std::convert::From`].
-//! * `rb_interned_str`: [`Ruby::interned_str`].
+//! * `rb_interned_str`: See [`Ruby::interned_str`].
 //! * `rb_interned_str_cstr`: See [`Ruby::interned_str`].
 // * `rb_intern_const`:
 //! * `rb_intern_str`: [`std::convert::From`].
