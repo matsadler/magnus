@@ -22,12 +22,10 @@ use rb_sys::{
 };
 #[cfg(feature = "encoding")]
 use rb_sys::{
-    rb_enc_str_coderange, rb_enc_str_new, rb_enc_str_new_static, rb_str_conv_enc,
-    ruby_coderange_type,
+    rb_econv_prepare_opts, rb_enc_str_coderange, rb_enc_str_new, rb_enc_str_new_static,
+    rb_str_conv_enc, rb_str_encode, ruby_coderange_type,
 };
 
-#[cfg(feature = "encoding")]
-use crate::encoding::{Coderange, EncodingCapable, RbEncoding};
 use crate::{
     Ruby,
     error::{Error, protect},
@@ -40,6 +38,11 @@ use crate::{
         NonZeroValue, ReprValue, Value,
         private::{self, ReprValue as _},
     },
+};
+#[cfg(feature = "encoding")]
+use crate::{
+    encoding::{Coderange, EncodingCapable, RbEncoding},
+    r_hash::RHash,
 };
 
 /// # `RString`
@@ -748,7 +751,10 @@ impl RString {
     }
 
     /// Returns a new string by re-encoding `self` from its current encoding to
-    /// the given `enc`.
+    /// the given `enc`. Ruby may return the original string if conversion
+    /// fails. Use [`encode`](Self::encode) to get an error in that case, or
+    /// [`encode_with_options`](Self::encode_with_options) to specify how to
+    /// handle invalid or unrepresentable characters.
     ///
     /// # Examples
     ///
@@ -778,6 +784,146 @@ impl RString {
                 self.as_rb_value(),
                 ptr::null_mut(),
                 enc.into().as_ptr(),
+            ))
+        })
+    }
+
+    /// Returns a new string converted from its current encoding to `enc`.
+    ///
+    /// Returns an error if the conversion fails.
+    ///
+    /// See [`encode_with_options`](RString::encode_with_options) to pass
+    /// Ruby's `String#encode` options such as replacement, fallback, newline,
+    /// and XML decorators.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let s = ruby.str_new("café");
+    ///     let latin1 = ruby.find_encoding("ISO-8859-1").unwrap();
+    ///     let encoded = s.encode(latin1)?;
+    ///     assert_eq!(encoded.len(), 4);
+    ///     assert_eq!(s.to_string()?, "café");
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    #[cfg(feature = "encoding")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "encoding")))]
+    pub fn encode<T>(self, enc: T) -> Result<Self, Error>
+    where
+        T: Into<RbEncoding>,
+    {
+        let ruby = Ruby::get_with(self);
+        let enc = ruby.into_value(enc.into());
+        protect(|| unsafe {
+            Self::from_rb_value_unchecked(rb_str_encode(
+                self.as_rb_value(),
+                enc.as_rb_value(),
+                0,
+                ruby.qnil().as_rb_value(),
+            ))
+        })
+    }
+
+    /// Returns a new string converted from its current encoding to `enc` with
+    /// Ruby encoding `options`.
+    ///
+    /// `options` accepts the symbol-keyed keyword arguments to Ruby's
+    /// [`String#encode`](https://docs.ruby-lang.org/en/master/String.html#method-i-encode):
+    ///
+    /// * `:invalid` — `:replace` to replace invalid byte sequences instead of
+    ///   raising.
+    /// * `:undef` — `:replace` to replace characters undefined in `enc` instead
+    ///   of raising.
+    /// * `:replace` — replacement string used for invalid or undefined
+    ///   characters.
+    /// * `:fallback` — `Hash`, `Proc`, `Method`, or object responding to `[]`
+    ///   for undefined characters.
+    /// * `:xml` — `:text` or `:attr` to escape XML text or attribute values.
+    /// * `:newline` — `:universal`, `:crlf`, `:cr`, or `:lf` to convert
+    ///   newlines.
+    /// * `:universal_newline` — when `true`, converts:
+    ///   * `\r\n` to `\n`
+    ///   * `\r` to `\n`
+    /// * `:crlf_newline` — when `true`, converts:
+    ///   * `\n` to `\r\n`
+    /// * `:cr_newline` — when `true`, converts:
+    ///   * `\n` to `\r`
+    /// * `:lf_newline` — when `true`, converts:
+    ///   * `\r\n` to `\n`
+    ///   * `\r` to `\n`
+    ///
+    /// Ruby applies newline and XML decorators even when the source and
+    /// destination encodings match.
+    ///
+    /// Ruby's `rb_econv_prepare_opts` parses `options`, matching
+    /// `String#encode`: Ruby validates some options during preparation, can
+    /// raise during conversion (for example, on conflicting newline flags or an
+    /// invalid `:fallback` when needed), and ignores unknown keys (including
+    /// string keys).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, kwargs};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let s = ruby.str_new("café");
+    ///     let options = kwargs!(ruby, "undef" => ruby.to_symbol("replace"), "replace" => "e").0;
+    ///     let ascii = s.encode_with_options(ruby.usascii_encoding(), options)?;
+    ///     assert_eq!(ascii.to_string()?, "cafe");
+    ///     assert_eq!(s.to_string()?, "café");
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, value::LazyId};
+    ///
+    /// static UNIVERSAL_NEWLINE: LazyId = LazyId::new("universal_newline");
+    /// static XML: LazyId = LazyId::new("xml");
+    /// static TEXT: LazyId = LazyId::new("text");
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let s = ruby.str_new("a\r\nb\r");
+    ///     let options = ruby.hash_from_iter([(*UNIVERSAL_NEWLINE, true)]);
+    ///     let normalized = s.encode_with_options(ruby.utf8_encoding(), options)?;
+    ///     assert_eq!(normalized.to_string()?, "a\nb\n");
+    ///
+    ///     let xml = ruby.str_new("a < b & c");
+    ///     let xml_options = ruby.hash_from_iter([(*XML, *TEXT)]);
+    ///     let escaped = xml.encode_with_options(ruby.utf8_encoding(), xml_options)?;
+    ///     assert_eq!(escaped.to_string()?, "a &lt; b &amp; c");
+    ///
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    #[cfg(feature = "encoding")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "encoding")))]
+    pub fn encode_with_options<T>(self, enc: T, options: RHash) -> Result<Self, Error>
+    where
+        T: Into<RbEncoding>,
+    {
+        let ruby = Ruby::get_with(self);
+        let enc = ruby.into_value(enc.into());
+        protect(|| unsafe {
+            // Ruby splits the keywords into flags (including decorators) and
+            // a separate hash for replacement and fallback values.
+            let mut ecopts = ruby.qnil().as_rb_value();
+            let flags = rb_econv_prepare_opts(options.as_rb_value(), &mut ecopts);
+            Self::from_rb_value_unchecked(rb_str_encode(
+                self.as_rb_value(),
+                enc.as_rb_value(),
+                flags,
+                ecopts,
             ))
         })
     }

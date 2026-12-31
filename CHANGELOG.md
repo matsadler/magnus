@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 ### Added
+- `RString::encode` and `RString::encode_with_options` to transcode strings
+  with Ruby's encoding options, including newline and XML decorators.
 
 ### Changed
 
