@@ -268,7 +268,12 @@ impl Error {
         } else {
             "panic".into()
         };
-        Self(ErrorType::Error(ruby.exception_fatal(), msg))
+        let class = if cfg!(feature = "non-fatal-panic") {
+            ruby.exception_exception()
+        } else {
+            ruby.exception_fatal()
+        };
+        Self(ErrorType::Error(class, msg))
     }
 }
 

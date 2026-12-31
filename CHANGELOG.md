@@ -30,6 +30,8 @@
   line read from io (aka `$_`).
 - `Ruby::interned_str` and `Ruby::enc_interned_str` for creating interned
   frozen strings.
+- `non-fatal-panic` feature to swap the error raised from panics to `Exception`
+  rather than `fatal`.
 
 ### Changed
 - The `jiff` and `jiff-zoned` features use Jiff 1.0. Zoned conversions use
