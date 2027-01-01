@@ -1,9 +1,11 @@
 use magnus::{
-    Error, KwArgs, Ruby,
+    Error, ExceptionClass, KwArgs, Ruby,
     encoding::{
-        ConvertOpts, ConvertStatus, ConverterOpts, Encoding, Index, Invalid, Newline, Undef, Xml,
+        ConvertOpts, ConvertStatus, ConverterOpts, Encoding, EncodingCapable, Index, Invalid,
+        Newline, Undef, Xml,
     },
     kwargs,
+    rb_sys::AsRawValue,
     value::ReprValue,
 };
 
@@ -17,6 +19,11 @@ fn test_econv_all() {
         test_open_errors(ruby)?;
         test_streaming_and_small_buffers(ruby)?;
         test_after_output_and_empty_buffers(ruby)?;
+        test_append(ruby)?;
+        test_append_streaming(ruby)?;
+        test_append_xml(ruby)?;
+        test_append_errors(ruby)?;
+        test_append_rejects_after_output(ruby)?;
         test_error_inspection_and_insert_output(ruby)?;
         test_putback(ruby)?;
         test_decorators_replacement_and_binmode(ruby)?;
@@ -257,6 +264,118 @@ fn test_after_output_and_empty_buffers(ruby: &Ruby) -> Result<(), Error> {
     assert_eq!(out_empty.status, ConvertStatus::DestinationBufferFull);
     assert_eq!(out_empty.written, 0);
 
+    Ok(())
+}
+
+fn test_append(ruby: &Ruby) -> Result<(), Error> {
+    let mut ec = ruby.econv_open(
+        ruby.utf8_encoding(),
+        ruby.find_encindex("UTF-16BE")?,
+        ConverterOpts::new(),
+    )?;
+    let dst = ruby.str_from_slice(b"prefix");
+    let result = ec.append("é".as_bytes(), dst, ConvertOpts::new())?;
+    assert_eq!(result.as_raw(), dst.as_raw());
+    assert_eq!(dst.to_bytes().as_ref(), b"prefix\x00\xE9");
+    assert!(dst.enc_get() == ruby.ascii8bit_encindex());
+    Ok(())
+}
+
+fn test_append_streaming(ruby: &Ruby) -> Result<(), Error> {
+    let mut ec = ruby.econv_open(
+        ruby.utf8_encoding(),
+        ruby.find_encindex("UTF-32BE")?,
+        ConverterOpts::new(),
+    )?;
+    let dst = ruby.str_new("");
+    let partial = ConvertOpts::new().partial_input();
+    let crab = "🦀".as_bytes();
+    ec.append(&crab[..2], dst, partial)?;
+    assert!(dst.is_empty());
+    ec.append(&crab[2..], dst, partial)?;
+    assert_eq!(dst.to_bytes().as_ref(), b"\x00\x01\xF9\x80");
+
+    // Force growth beyond the initial capacity of the Ruby string.
+    ec.append(&[b'a'; 256], dst, partial)?;
+    ec.append(&[], dst, ConvertOpts::new())?;
+    let mut expected = b"\x00\x01\xF9\x80".to_vec();
+    expected.extend(b"\x00\x00\x00a".repeat(256));
+    assert_eq!(dst.to_bytes(), expected);
+    Ok(())
+}
+
+fn test_append_xml(ruby: &Ruby) -> Result<(), Error> {
+    let partial = ConvertOpts::new().partial_input();
+    for (mode, first, second, flushed) in [
+        (Xml::Text, "&lt;", "&lt;&amp;", "&lt;&amp;"),
+        (Xml::Attr, "\"&lt;", "\"&lt;&amp;", "\"&lt;&amp;\""),
+    ] {
+        let mut ec = ruby.econv_open_decorator(ConverterOpts::new().xml(mode))?;
+        let dst = ruby.str_new("");
+        ec.append(b"<", dst, partial)?;
+        assert_eq!(dst.to_string()?, first);
+        ec.append(b"&", dst, partial)?;
+        assert_eq!(dst.to_string()?, second);
+        ec.append(&[], dst, ConvertOpts::new())?;
+        assert_eq!(dst.to_string()?, flushed);
+    }
+    Ok(())
+}
+
+fn test_append_errors(ruby: &Ruby) -> Result<(), Error> {
+    let open = || {
+        ruby.econv_open(
+            ruby.utf8_encoding(),
+            ruby.usascii_encoding(),
+            ConverterOpts::new(),
+        )
+    };
+    let frozen = ruby.str_new("prefix");
+    frozen.freeze();
+    let err = open()?
+        .append(b"a", frozen, ConvertOpts::new())
+        .unwrap_err();
+    assert!(err.is_kind_of(ruby.exception_frozen_error()));
+
+    let invalid: ExceptionClass = ruby.eval("Encoding::InvalidByteSequenceError")?;
+    let undefined: ExceptionClass = ruby.eval("Encoding::UndefinedConversionError")?;
+    for (input, class) in [
+        (b"a\xFFb".as_slice(), invalid),
+        ("aéb".as_bytes(), undefined),
+    ] {
+        let dst = ruby.str_new("prefix");
+        let err = open()?.append(input, dst, ConvertOpts::new()).unwrap_err();
+        assert!(err.is_kind_of(class));
+        // Conversion errors do not roll back bytes already appended.
+        assert_eq!(dst.to_string()?, "prefixa");
+    }
+
+    let mut ec = open()?;
+    let dst = ruby.str_new("");
+    ec.append(b"\xC3", dst, ConvertOpts::new().partial_input())?;
+    let err = ec.append(&[], dst, ConvertOpts::new()).unwrap_err();
+    assert!(err.is_kind_of(invalid));
+    assert!(dst.is_empty());
+    Ok(())
+}
+
+fn test_append_rejects_after_output(ruby: &Ruby) -> Result<(), Error> {
+    let mut ec = ruby.econv_open(
+        ruby.utf8_encoding(),
+        ruby.find_encindex("UTF-16BE")?,
+        ConverterOpts::new(),
+    )?;
+    let dst = ruby.str_new("prefix");
+    ec.append(b"\xC3", dst, ConvertOpts::new().partial_input())?;
+    let err = ec
+        .append(b"\xA9x", dst, ConvertOpts::new().after_output())
+        .unwrap_err();
+    assert!(err.is_kind_of(ruby.exception_arg_error()));
+    assert_eq!(dst.to_string()?, "prefix");
+
+    // The buffered lead byte is still available when we retry.
+    ec.append(b"\xA9x", dst, ConvertOpts::new())?;
+    assert_eq!(dst.to_bytes().as_ref(), b"prefix\x00\xE9\x00x");
     Ok(())
 }
 

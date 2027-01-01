@@ -17,7 +17,7 @@
 //! string of an encoding name, and convert to an instance of `Encoding`.
 
 use std::{
-    ffi::{CStr, CString, c_char, c_int, c_uchar},
+    ffi::{CStr, CString, c_char, c_int, c_long, c_uchar},
     fmt,
     ops::Range,
     ptr::{self, NonNull},
@@ -25,7 +25,7 @@ use std::{
 
 use rb_sys::{
     VALUE, rb_ascii8bit_encindex, rb_ascii8bit_encoding, rb_default_external_encoding,
-    rb_default_internal_encoding, rb_econv_asciicompat_encoding, rb_econv_binmode,
+    rb_default_internal_encoding, rb_econv_append, rb_econv_asciicompat_encoding, rb_econv_binmode,
     rb_econv_check_error, rb_econv_close, rb_econv_convert, rb_econv_decorate_at_first,
     rb_econv_decorate_at_last, rb_econv_encoding_to_insert_output, rb_econv_has_convpath_p,
     rb_econv_insert_output, rb_econv_make_exception, rb_econv_open, rb_econv_open_exc,
@@ -1375,7 +1375,7 @@ impl From<i32> for ConverterOpts {
     }
 }
 
-/// Per-call conversion options for [`RbConverter::convert`].
+/// Per-call options for [`RbConverter::convert`] and [`RbConverter::append`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct ConvertOpts(c_int);
@@ -1399,15 +1399,18 @@ impl ConvertOpts {
     /// Indicate that the source buffer may be part of a larger input stream
     /// (`ECONV_PARTIAL_INPUT`).
     ///
-    /// When set, an incomplete trailing multi-byte sequence is buffered inside
-    /// the converter and [`ConvertStatus::SourceBufferEmpty`] is returned
-    /// instead of [`ConvertStatus::IncompleteInput`].
+    /// The converter buffers an incomplete trailing multi-byte sequence until
+    /// the next call. [`RbConverter::convert`] returns
+    /// [`ConvertStatus::SourceBufferEmpty`] instead of
+    /// [`ConvertStatus::IncompleteInput`].
     pub const fn partial_input(self) -> Self {
         Self(self.0 | ruby_econv_flag_type::RUBY_ECONV_PARTIAL_INPUT as c_int)
     }
 
     /// Stop converting after some output is complete, even before all input
     /// is consumed (`ECONV_AFTER_OUTPUT`).
+    ///
+    /// [`RbConverter::append`] rejects this option with `ArgumentError`.
     pub const fn after_output(self) -> Self {
         Self(self.0 | ruby_econv_flag_type::RUBY_ECONV_AFTER_OUTPUT as c_int)
     }
@@ -1728,9 +1731,10 @@ impl Ruby {
 /// with `rb_econv_close` when dropped.
 ///
 /// A converter processes one stream. Once [`RbConverter::convert`] returns
-/// [`ConvertStatus::Finished`], converters with transcoders or decorators
-/// consume no further input. An empty decorator pipeline copies bytes through
-/// and returns [`ConvertStatus::Finished`] on each call with default options.
+/// [`ConvertStatus::Finished`] or [`RbConverter::append`] succeeds on final
+/// input, converters with transcoders or decorators consume no further input.
+/// An empty decorator pipeline continues to copy bytes through and returns
+/// [`ConvertStatus::Finished`] on each `convert` call with default options.
 ///
 /// # Design Notes
 ///
@@ -1858,6 +1862,73 @@ impl RbConverter {
             status: res.into(),
             read,
             written,
+        })
+    }
+
+    /// Convert `bytes`, append the result to `dst`, and return `dst`.
+    ///
+    /// Pass [`ConvertOpts::new().partial_input()`](ConvertOpts::partial_input)
+    /// for intermediate chunks and [`ConvertOpts::new()`] for the final chunk
+    /// or with `&[]` to flush buffered state.
+    ///
+    /// Ruby grows `dst` as needed and preserves its encoding label. Use
+    /// [`EncodingCapable::enc_associate`] to set the destination encoding.
+    ///
+    /// A frozen `dst` raises `FrozenError`. This method returns Ruby exceptions
+    /// as [`Error`] values. If conversion fails, bytes converted before the
+    /// error may already have been appended to `dst`.
+    ///
+    /// Returns `ArgumentError` for [`ConvertOpts::after_output`] because
+    /// `rb_econv_append` does not report how many bytes it consumed. Use
+    /// [`convert`](Self::convert) for bounded output, `after_output`, or
+    /// manual error recovery.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{
+    ///     Error, Ruby,
+    ///     encoding::{ConvertOpts, ConverterOpts, Xml},
+    /// };
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let mut ec = ruby.econv_open_decorator(ConverterOpts::new().xml(Xml::Attr))?;
+    ///     let dst = ruby.str_new("title=");
+    ///     ec.append(b"Tea & ", dst, ConvertOpts::new().partial_input())?;
+    ///     ec.append(b"Coffee", dst, ConvertOpts::new())?;
+    ///     assert_eq!(dst.to_string()?, r#"title="Tea &amp; Coffee""#);
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn append(
+        &mut self,
+        bytes: &[u8],
+        dst: RString,
+        opts: ConvertOpts,
+    ) -> Result<RString, Error> {
+        let ruby = self.ruby();
+        if opts.is_after_output() {
+            return Err(Error::new(
+                ruby.exception_arg_error(),
+                "after_output option is not supported by append",
+            ));
+        }
+        let bytesize = c_long::try_from(bytes.len())
+            .map_err(|_| Error::new(ruby.exception_arg_error(), "input slice too large"))?;
+        let bytesrc = if bytes.is_empty() {
+            ptr::null()
+        } else {
+            bytes.as_ptr().cast::<c_char>()
+        };
+        protect(|| unsafe {
+            RString::from_rb_value_unchecked(rb_econv_append(
+                self.ptr.as_ptr(),
+                bytesrc,
+                bytesize,
+                dst.as_rb_value(),
+                opts.bits(),
+            ))
         })
     }
 

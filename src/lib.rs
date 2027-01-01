@@ -551,7 +551,7 @@
 //!
 //! ## `rb_e`-`rb_enb`
 // * `rb_each`:
-// * `rb_econv_append`:
+//! * `rb_econv_append`: [`RbConverter::append`](encoding::RbConverter::append).
 //! * `rb_econv_asciicompat_encoding`: [`Ruby::econv_asciicompat_encoding`].
 //! * `rb_econv_binmode`: [`RbConverter::binmode`](encoding::RbConverter::binmode).
 //! * `rb_econv_check_error`: [`RbConverter::check_error`](encoding::RbConverter::check_error).
