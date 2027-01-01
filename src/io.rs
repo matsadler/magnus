@@ -19,7 +19,7 @@ use rb_sys::{FMODE_EXTERNAL, rb_io_encoding};
 
 use crate::{
     RHash, Ruby,
-    encoding::{Encoding, RbEncoding},
+    encoding::{ConverterOpts, Encoding, RbEncoding},
     error::{Error, protect},
     into_value::IntoValue,
     try_convert::TryConvert,
@@ -147,11 +147,26 @@ pub struct IoEncoding {
     pub external: Option<Encoding>,
     /// The internal encoding used for transcoding, if any.
     pub internal: Option<Encoding>,
-    /// Encoding flags describing transcoding behaviour (e.g., whether to
-    /// use BOM detection, or newline modes).
+    /// Raw transcoding flags, including error handling and newline modes.
+    /// See [`converter_opts`](Self::converter_opts) for a typed view.
     pub flags: i32,
     /// A Ruby hash of encoding options passed in by the user, if present.
     pub options: Option<RHash>,
+}
+
+impl IoEncoding {
+    /// Returns [`flags`](Self::flags) as [`ConverterOpts`], preserving all bits.
+    ///
+    /// IO can combine read and write newline modes. A single converter accepts
+    /// only one mode. Before calling [`Ruby::econv_open_opts`], use
+    /// [`ConverterOpts::newline`] to select the mode for the direction you need.
+    /// For example, if IO uses universal newlines on read and CRLF on write,
+    /// use `opts.newline(Newline::Universal)` for the read converter and
+    /// `opts.newline(Newline::CrLf)` for the write converter. Use
+    /// `Newline::None` if that direction has no newline conversion.
+    pub const fn converter_opts(&self) -> ConverterOpts {
+        ConverterOpts::from_bits(self.flags)
+    }
 }
 
 /// # IO helper functions

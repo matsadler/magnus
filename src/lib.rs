@@ -551,26 +551,26 @@
 //!
 //! ## `rb_e`-`rb_enb`
 // * `rb_each`:
-// * `rb_econv_append`:
-// * `rb_econv_asciicompat_encoding`:
-// * `rb_econv_binmode`:
-// * `rb_econv_check_error`:
-// * `rb_econv_close`:
-// * `rb_econv_convert`:
-// * `rb_econv_decorate_at_first`:
-// * `rb_econv_decorate_at_last`:
-// * `rb_econv_encoding_to_insert_output`:
-// * `rb_econv_has_convpath_p`:
-// * `rb_econv_insert_output`:
-// * `rb_econv_make_exception`:
-// * `rb_econv_open`:
-// * `rb_econv_open_exc`:
-// * `rb_econv_open_opts`:
-// * `rb_econv_prepare_options`:
-// * `rb_econv_prepare_opts`:
-// * `rb_econv_putback`:
-// * `rb_econv_putbackable`:
-// * `rb_econv_set_replacement`:
+//! * `rb_econv_append`: [`RbConverter::append`](encoding::RbConverter::append).
+//! * `rb_econv_asciicompat_encoding`: [`Ruby::econv_asciicompat_encoding`].
+//! * `rb_econv_binmode`: [`RbConverter::binmode`](encoding::RbConverter::binmode).
+//! * `rb_econv_check_error`: [`RbConverter::check_error`](encoding::RbConverter::check_error).
+//! * `rb_econv_close`: [`RbConverter::close`](encoding::RbConverter::close) or [`Drop`].
+//! * `rb_econv_convert`: [`RbConverter::convert`](encoding::RbConverter::convert).
+//! * `rb_econv_decorate_at_first`: [`RbConverter::decorate_at_first`](encoding::RbConverter::decorate_at_first).
+//! * `rb_econv_decorate_at_last`: [`RbConverter::decorate_at_last`](encoding::RbConverter::decorate_at_last).
+//! * `rb_econv_encoding_to_insert_output`: [`RbConverter::encoding_to_insert_output`](encoding::RbConverter::encoding_to_insert_output).
+//! * `rb_econv_has_convpath_p`: [`Ruby::econv_has_convpath`].
+//! * `rb_econv_insert_output`: [`RbConverter::insert_output`](encoding::RbConverter::insert_output).
+//! * `rb_econv_make_exception`: [`RbConverter::make_exception`](encoding::RbConverter::make_exception).
+//! * `rb_econv_open`: [`Ruby::econv_open`] or [`Ruby::econv_open_decorator`].
+//! * `rb_econv_open_exc`: Returned as [`Error`] by [`Ruby::econv_open`], [`Ruby::econv_open_opts`], and [`Ruby::econv_open_decorator`].
+//! * `rb_econv_open_opts`: [`Ruby::econv_open_opts`].
+//! * `rb_econv_prepare_options`: [`Ruby::econv_prepare_options`].
+//! * `rb_econv_prepare_opts`: [`Ruby::econv_prepare_options`].
+//! * `rb_econv_putback`: [`RbConverter::putback`](encoding::RbConverter::putback).
+//! * `rb_econv_putbackable`: [`RbConverter::putbackable`](encoding::RbConverter::putbackable).
+//! * `rb_econv_set_replacement`: [`RbConverter::set_replacement`](encoding::RbConverter::set_replacement).
 // * `rb_econv_str_append`:
 // * `rb_econv_str_convert`:
 // * `rb_econv_substr_append`:
