@@ -4,6 +4,10 @@
 //! including file open flags (`OpenFlags`), mode flags (`FMode`), and encoding metadata
 //! (`IoEncoding`).
 
+use std::{ffi::CString, ptr};
+#[cfg(ruby_gte_4_0)]
+use std::{ffi::c_char, mem::transmute};
+
 #[cfg(ruby_lt_3_3)]
 use rb_sys::rb_io_enc_t as rb_io_encoding;
 #[cfg(ruby_gt_3_4)]
@@ -11,8 +15,9 @@ use rb_sys::rb_io_mode;
 use rb_sys::{
     FMODE_APPEND, FMODE_BINMODE, FMODE_CREATE, FMODE_DUPLEX, FMODE_EXCL, FMODE_READABLE,
     FMODE_READWRITE, FMODE_SETENC_BY_BOM, FMODE_SYNC, FMODE_TEXTMODE, FMODE_TRUNC, FMODE_TTY,
-    FMODE_WRITABLE, OnigEncodingTypeST, VALUE, rb_io_extract_modeenc, rb_lastline_get,
-    rb_lastline_set,
+    FMODE_WRITABLE, OnigEncodingTypeST, VALUE, rb_io_extract_encoding_option,
+    rb_io_extract_modeenc, rb_io_modestr_fmode, rb_io_modestr_oflags, rb_io_oflags_fmode,
+    rb_lastline_get, rb_lastline_set,
 };
 #[cfg(ruby_gte_3_3)]
 use rb_sys::{FMODE_EXTERNAL, rb_io_encoding};
@@ -25,6 +30,11 @@ use crate::{
     try_convert::TryConvert,
     value::{ReprValue, Value, private::ReprValue as _},
 };
+
+// Neither pointer cast checks that the return value of rb_io_modestr_fmode
+// and the output slot of rb_io_extract_encoding_option have the width of u32.
+#[cfg(ruby_gte_4_0)]
+const _: () = assert!(size_of::<rb_io_mode>() == size_of::<u32>());
 
 /// Wrapper for Ruby's file open flag bits (`O_*`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +54,13 @@ impl OpenFlags {
     /// Checks if a particular flag is set.
     pub fn contains(&self, flag: i32) -> bool {
         self.0 & flag != 0
+    }
+
+    /// Converts OS open flags to Ruby mode flags using the OS access mask.
+    /// This handles `O_RDONLY` even when its value is zero. Encoding, newline,
+    /// and BOM settings absent from the open flags cannot be recovered.
+    pub fn fmode(self) -> FMode {
+        FMode(unsafe { rb_io_oflags_fmode(self.0) as u32 })
     }
 }
 
@@ -107,24 +124,45 @@ impl FMode {
     }
 }
 
+/// The mode and encodings selected by [`Ruby::io_extract_encoding_option`].
+///
+/// A single name sets the external encoding. Ruby may also select its
+/// default internal encoding. With `"ISO-8859-1:UTF-8"`, the stream uses
+/// ISO-8859-1 and Ruby strings read from it use UTF-8.
+pub struct IoEncodingOptions {
+    /// The supplied mode with any changes to [`FMode::BOM_ENCODING`].
+    pub mode: FMode,
+    /// The encoding of bytes in the stream, if specified.
+    pub external_encoding: Option<RbEncoding>,
+    /// The encoding Ruby converts to on read and from on write, if configured.
+    pub internal_encoding: Option<RbEncoding>,
+}
+
 /// Ruby-owned encoding metadata extracted from IO options.
 ///
 /// This struct represents the result of parsing Ruby's file mode string and encoding-related
 /// options (e.g., `:external_encoding`, `:internal_encoding`, or `:encoding`) using the
 /// internal Ruby C API `rb_io_extract_modeenc`.
 ///
-/// The data here includes both Ruby-side encodings and flags that affect transcoding behaviour,
-/// such as BOM handling or newline modes. The optional `options` hash contains additional
-/// transcoding options as a Ruby `Hash`.
+/// CRuby stores a single external encoding in `enc`. When it configures
+/// transcoding, the external encoding moves to `enc2` and `enc` holds the
+/// internal encoding. The public fields preserve this layout for compatibility.
+/// Use [`Self::external_encoding`] and [`Self::internal_encoding`] to get the
+/// encodings by role.
+///
+/// | Encoding specification | `internal` (`enc`) | `external` (`enc2`) |
+/// | --- | --- | --- |
+/// | `"ISO-8859-1"` | ISO-8859-1 | `None` |
+/// | `"ISO-8859-1:UTF-8"` | UTF-8 | ISO-8859-1 |
 ///
 /// # Example
 ///
 /// ```rust
 /// # use magnus::{Ruby, Value, RHash};
 /// # fn parse_encoding(ruby: &Ruby, mode: &mut Value, perm: &mut Value, options: &RHash) {
-/// let (_, _, encoding) = ruby.io_extract_modeenc(mode, perm, options).unwrap();
+/// let (_, mode, encoding) = ruby.io_extract_modeenc(mode, perm, options).unwrap();
 ///
-/// if let Some(ext) = &encoding.external {
+/// if let Some(ext) = encoding.external_encoding(ruby, mode) {
 ///     println!("External encoding: {}", ext);
 /// }
 ///
@@ -143,15 +181,49 @@ impl FMode {
 ///
 /// Always extract the fields you need and clone or persist Ruby values separately if necessary.
 pub struct IoEncoding {
-    /// The external encoding used for reading/writing to the file or stream.
+    /// CRuby's `enc2`, the external side of a conversion pair. Use
+    /// [`Self::external_encoding`] for the effective external encoding.
     pub external: Option<Encoding>,
-    /// The internal encoding used for transcoding, if any.
+    /// CRuby's `enc`, the internal side of a conversion pair or the single
+    /// explicit encoding. See [`Self::internal_encoding`].
     pub internal: Option<Encoding>,
     /// Encoding flags describing transcoding behaviour (e.g., whether to
     /// use BOM detection, or newline modes).
     pub flags: i32,
     /// A Ruby hash of encoding options passed in by the user, if present.
     pub options: Option<RHash>,
+}
+
+impl IoEncoding {
+    /// Returns the external encoding as reported by `IO#external_encoding`.
+    /// With no explicit encoding, writable modes (including `r+`) return
+    /// `None` and read-only modes use Ruby's current default external encoding.
+    pub fn external_encoding(&self, ruby: &Ruby, mode: FMode) -> Option<Encoding> {
+        if let Some(ext) = self.external {
+            Some(ext)
+        } else if let Some(single) = self.internal {
+            Some(single)
+        } else if mode.0 & FMODE_WRITABLE != 0 {
+            None
+        } else {
+            Some(ruby.enc_default_external())
+        }
+    }
+
+    /// Returns the internal encoding as reported by `IO#internal_encoding`.
+    /// Only a conversion pair has an internal encoding. If its internal side
+    /// is unset, Ruby uses the current default external encoding.
+    pub fn internal_encoding(&self, ruby: &Ruby) -> Option<Encoding> {
+        self.is_transcoding()
+            .then(|| self.internal.unwrap_or_else(|| ruby.enc_default_external()))
+    }
+
+    /// Returns whether a transcoding pair is configured. A BOM request can
+    /// preserve a pair of equal encodings. Newline or XML decorators can
+    /// still require a converter when this returns `false`.
+    pub const fn is_transcoding(&self) -> bool {
+        self.external.is_some()
+    }
 }
 
 /// # IO helper functions
@@ -179,6 +251,139 @@ impl Ruby {
             self.qnil()
         })?;
         Ok(())
+    }
+
+    /// Copies a Rust string into a NUL-terminated buffer for a CRuby call.
+    /// Returns `ArgumentError` with `string contains null byte` if `s` contains
+    /// a NUL, including at the end. Keep the buffer alive while C uses its pointer.
+    fn c_string(&self, s: &str) -> Result<CString, Error> {
+        CString::new(s)
+            .map_err(|_| Error::new(self.exception_arg_error(), "string contains null byte"))
+    }
+
+    /// Parses a Ruby IO mode string such as `"rb"`, `"wx"`, or `"r:BOM|UTF-8"`
+    /// into Ruby mode flags without resolving encoding names.
+    ///
+    /// Returns an `ArgumentError` for invalid modes or embedded NUL bytes.
+    pub fn io_modestr_fmode(&self, mode: &str) -> Result<FMode, Error> {
+        let mode = self.c_string(mode)?;
+        let mut bits = 0;
+        protect(|| unsafe {
+            #[cfg(ruby_lt_4_0)]
+            {
+                bits = rb_io_modestr_fmode(mode.as_ptr()) as u32;
+            }
+            #[cfg(ruby_gte_4_0)]
+            {
+                // Change the return type before calling so that even combined
+                // flags like `rb` never pass through a Rust enum value.
+                let parse: unsafe extern "C" fn(*const c_char) -> u32 = transmute(
+                    rb_io_modestr_fmode as unsafe extern "C" fn(*const c_char) -> rb_io_mode,
+                );
+                bits = parse(mode.as_ptr());
+            }
+            self.qnil()
+        })?;
+        Ok(FMode(bits))
+    }
+
+    /// Parses a Ruby IO mode string into OS open flags.
+    ///
+    /// Returns an `ArgumentError` for invalid modes or embedded NUL bytes.
+    pub fn io_modestr_oflags(&self, mode: &str) -> Result<OpenFlags, Error> {
+        let mode = self.c_string(mode)?;
+        let mut flags = 0;
+        protect(|| unsafe {
+            flags = rb_io_modestr_oflags(mode.as_ptr());
+            self.qnil()
+        })?;
+        Ok(OpenFlags(flags))
+    }
+
+    /// Extracts `:encoding`, `:external_encoding`, and `:internal_encoding`
+    /// from `options`. The returned mode includes any changes to the BOM flag.
+    /// This method leaves converter options such as `:invalid` and `:xml` alone.
+    ///
+    /// Returns `Ok(None)` when CRuby finds no encoding options. In that case,
+    /// keep the original `mode`. CRuby ignores `encoding: nil` and
+    /// `external_encoding: nil`. An explicit `internal_encoding: nil` alone
+    /// returns `Some` with both encoding fields set to `None`.
+    ///
+    /// CRuby ignores an unknown name in an `:encoding` string and warns
+    /// unless `$VERBOSE` is `nil`. An unknown name in `:external_encoding` or
+    /// `:internal_encoding` returns `ArgumentError`.
+    ///
+    /// # Conflicting encoding options
+    ///
+    /// CRuby ignores a non-`nil` `:encoding` when `:external_encoding` is
+    /// non-`nil` or `:internal_encoding` is present, even if its value is `nil`.
+    /// It warns unless `$VERBOSE` is `nil`, even when the names match.
+    /// For example, `{ encoding: "UTF-8", external_encoding: "UTF-8" }` produces
+    /// `warning: Ignoring encoding parameter 'UTF-8': external_encoding is used`.
+    ///
+    /// The conflict itself does not raise `ArgumentError`. If `Warning.warn`
+    /// raises, this method returns the exception as an [`Error`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let mode = ruby.io_modestr_fmode("r")?;
+    ///     let options = ruby.eval("{ encoding: 'ISO-8859-1:UTF-8' }")?;
+    ///     let result = ruby.io_extract_encoding_option(options, mode)?.unwrap();
+    ///     assert_eq!(result.mode, mode);
+    ///     assert_eq!(result.external_encoding.unwrap().name(), "ISO-8859-1");
+    ///     assert_eq!(result.internal_encoding.unwrap().name(), "UTF-8");
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn io_extract_encoding_option(
+        &self,
+        options: RHash,
+        mode: FMode,
+    ) -> Result<Option<IoEncodingOptions>, Error> {
+        let mut enc = ptr::null();
+        let mut enc2 = ptr::null();
+        #[cfg(ruby_lt_4_0)]
+        let mut fmode = mode.bits() as std::ffi::c_int;
+        #[cfg(ruby_gte_4_0)]
+        let mut fmode = mode.bits();
+        let mut found = 0;
+        protect(|| unsafe {
+            #[cfg(ruby_lt_4_0)]
+            let fmode_p = &mut fmode;
+            #[cfg(ruby_gte_4_0)]
+            let fmode_p = (&raw mut fmode).cast();
+            found =
+                rb_io_extract_encoding_option(options.as_rb_value(), &mut enc, &mut enc2, fmode_p);
+            self.qnil()
+        })?;
+        if found == 0 {
+            return Ok(None);
+        }
+
+        #[cfg(ruby_lt_4_0)]
+        let fmode = fmode as u32;
+        let mode = FMode(fmode);
+        // With enc2 set, enc is the internal encoding. Otherwise enc
+        // holds the single external encoding or is null for a reset.
+        let enc = RbEncoding::new(enc.cast_mut());
+        let options = match RbEncoding::new(enc2.cast_mut()) {
+            Some(external) => IoEncodingOptions {
+                mode,
+                external_encoding: Some(external),
+                internal_encoding: Some(enc.unwrap_or_else(|| self.default_external_encoding())),
+            },
+            None => IoEncodingOptions {
+                mode,
+                external_encoding: enc,
+                internal_encoding: None,
+            },
+        };
+        Ok(Some(options))
     }
 
     /// Extract open flags and IO encoding metadata from a Ruby method call.
