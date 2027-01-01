@@ -586,7 +586,8 @@
 // * `RB_ENCODING_SET_INLINED`:
 // * `rb_enc_alias`:
 //! * `rb_enc_ascget`: [`RbEncoding::ascget`](encoding::RbEncoding::ascget).
-// * `rb_enc_asciicompat`:
+//! * `rb_enc_asciicompat`:
+//!   [`RbEncoding::is_ascii_compatible`](encoding::RbEncoding::is_ascii_compatible).
 //! * `rb_enc_associate`:
 //!   See [`EncodingCapable::enc_associate`](encoding::EncodingCapable::enc_associate).
 //! * `rb_enc_associate_index`:
@@ -607,7 +608,7 @@
 //! * `rb_enc_copy`: [`encoding::copy`].
 //! * `rb_enc_default_external`: [`Ruby::enc_default_external`].
 // * `rb_enc_default_internal`: [`Ruby::enc_default_internal`].
-// * `rb_enc_dummy_p`:
+//! * `rb_enc_dummy_p`: [`RbEncoding::is_dummy`](encoding::RbEncoding::is_dummy).
 //! * `rb_enc_fast_mbclen`:
 //!   [`RbEncoding::fast_mbclen`](encoding::RbEncoding::fast_mbclen).
 //! * `rb_enc_find`: [`Ruby::find_encoding`].
@@ -657,7 +658,8 @@
 // * `rb_enc_sprintf`:
 // * `rb_enc_step_back`:
 // * `rb_enc_strlen`:
-// * `rb_enc_str_asciicompat_p`:
+//! * `rb_enc_str_asciicompat_p`: Use `RbEncoding::from(s.enc_get()).is_ascii_compatible()`.
+//!   See [`EncodingCapable::enc_get`](encoding::EncodingCapable::enc_get).
 // * `rb_enc_str_asciionly_p`:
 // * `rb_enc_str_buf_cat`:
 //! * `rb_enc_str_coderange`: [`RString::enc_coderange_scan`].
@@ -777,7 +779,8 @@
 // * `rb_file_size`:
 // * `rb_file_s_absolute_path`:
 // * `rb_file_s_expand_path`:
-//! * `rb_find_encoding`: [`std::convert::From`].
+//! * `rb_find_encoding`: [`Ruby::find_encoding_value`] and
+//!   [`From<Encoding> for RbEncoding`](encoding::RbEncoding).
 // * `rb_find_file`:
 // * `rb_find_file_ext`:
 // * `RB_FIX2INT`:
@@ -952,7 +955,7 @@
 //!
 //! ## `rb_io`
 // * `rb_io_addstr`:
-// * `rb_io_ascii8bit_binmode`:
+//! * `rb_io_ascii8bit_binmode`: Use [`ReprValue::funcall`] with `"binmode"`.
 // * `rb_io_binmode`:
 // * `rb_io_bufwrite`:
 // * `rb_io_check_byte_readable`:
@@ -965,7 +968,7 @@
 // * `rb_io_close`:
 // * `rb_io_descriptor`:
 // * `rb_io_eof`:
-// * `rb_io_extract_encoding_option`:
+//! * `rb_io_extract_encoding_option`: [`Ruby::io_extract_encoding_option`].
 //! * `rb_io_extract_modeenc`: [`Ruby::io_extract_modeenc`].
 // * `rb_io_fdopen`:
 // * `rb_io_flush`:
@@ -978,9 +981,9 @@
 // * `rb_io_maybe_wait`:
 // * `rb_io_maybe_wait_readable`:
 // * `rb_io_maybe_wait_writable`:
-// * `rb_io_modestr_fmode`:
-// * `rb_io_modestr_oflags`:
-// * `rb_io_oflags_fmode`:
+//! * `rb_io_modestr_fmode`: [`Ruby::io_modestr_fmode`].
+//! * `rb_io_modestr_oflags`: [`Ruby::io_modestr_oflags`].
+//! * `rb_io_oflags_fmode`: [`OpenFlags::fmode`](io::OpenFlags::fmode).
 // * `RB_IO_OPEN`:
 // * `RB_IO_POINTER`:
 // * `rb_io_print`:
@@ -1583,7 +1586,8 @@
 // * `rb_tolower`:
 // * `rb_toupper`:
 //! * `rb_to_encoding`: [`TryConvert`] or [`Value::try_convert`].
-//! * `rb_to_encoding_index`: [`TryConvert`] or [`Value::try_convert`].
+//! * `rb_to_encoding_index`: [`Index::try_convert`](encoding::Index::try_convert)
+//!   and [`From<Encoding> for Index`](encoding::Index).
 //! * `rb_to_float`: [`TryConvert`] or [`Value::try_convert`].
 // * `rb_to_id`:
 //! * `rb_to_int`: [`TryConvert`] or [`Value::try_convert`].

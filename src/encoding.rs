@@ -11,10 +11,29 @@
 //! types. The type specified for the `Into` conversion hints at the type the
 //! function natively works with, and thus will avoid any conversion cost.
 //!
-//! [`Encoding`] and [`RbEncoding`] both implement [`TryConvert`] and
-//! [`IntoValue`] so can be used as parameters and return values in functions
-//! bound to Ruby. Both convert from either an instance of `Encoding` or a
-//! string of an encoding name, and convert to an instance of `Encoding`.
+//! A Rust function bound to Ruby can use [`Encoding`] or [`RbEncoding`] as a
+//! parameter or return type. For arguments, [`TryConvert`] accepts a Ruby
+//! `Encoding` object, an encoding name, or an object that supplies the name
+//! via `to_str`. For return values, [`IntoValue`] gives Ruby an `Encoding` object
+//! for either Rust type.
+//!
+//! # Resolving an encoding
+//!
+//! Use [`From`] to convert an existing [`Encoding`] or [`Index`] to [`RbEncoding`].
+//! For a name, choose how to handle an unknown encoding.
+//!
+//! | Lookup | Input | Unknown name |
+//! | --- | --- | --- |
+//! | [`Ruby::find_encoding_value`] | Ruby `Encoding`, string, or object with `to_str` | `Ok(None)` |
+//! | [`Encoding::try_convert`], [`RbEncoding::try_convert`], [`Index::try_convert`] | Same Ruby values | `ArgumentError` |
+//! | [`Ruby::find_encindex`] | Rust `&str` | `ArgumentError` |
+//! | [`Ruby::find_encoding`] | Rust `&str` | Falls back to `ASCII-8BIT` |
+//!
+//! When Ruby has no default internal encoding, `Encoding.find("internal")`
+//! returns `nil`. The strict conversions and [`Ruby::find_encindex`] return an
+//! `ArgumentError` because they require a concrete encoding.
+//! [`Ruby::find_encoding`] returns `None` and [`Ruby::find_encoding_value`]
+//! returns `Ok(None)` for this name.
 
 use std::{
     ffi::{CStr, CString, c_char, c_int},
@@ -27,7 +46,7 @@ use rb_sys::{
     rb_ascii8bit_encindex, rb_ascii8bit_encoding, rb_default_external_encoding,
     rb_default_internal_encoding, rb_enc_ascget, rb_enc_associate_index, rb_enc_check,
     rb_enc_codelen, rb_enc_codepoint_len, rb_enc_compatible, rb_enc_copy, rb_enc_default_external,
-    rb_enc_default_internal, rb_enc_fast_mbclen, rb_enc_find, rb_enc_find_index,
+    rb_enc_default_internal, rb_enc_dummy_p, rb_enc_fast_mbclen, rb_enc_find, rb_enc_find_index,
     rb_enc_from_encoding, rb_enc_from_index, rb_enc_get_index, rb_enc_mbclen,
     rb_enc_precise_mbclen, rb_enc_set_index, rb_enc_to_index, rb_enc_uint_chr, rb_encoding,
     rb_filesystem_encindex, rb_filesystem_encoding, rb_find_encoding, rb_locale_encindex,
@@ -54,7 +73,7 @@ use crate::{
 ///
 /// See also the [`Encoding`] type.
 impl Ruby {
-    /// Returns the default internal encoding as a Ruby object.
+    /// Returns the default external encoding as a Ruby object.
     ///
     /// This is the encoding used for anything out-of-process, such as reading
     /// from files or sockets.
@@ -62,7 +81,7 @@ impl Ruby {
         Encoding::from_value(Value::new(unsafe { rb_enc_default_external() })).unwrap()
     }
 
-    /// Returns the default external encoding as a Ruby object.
+    /// Returns the default internal encoding as a Ruby object.
     ///
     /// If set, any out-of-process data is transcoded from the default external
     /// encoding to the default internal encoding.
@@ -125,6 +144,9 @@ impl From<Encoding> for Index {
     }
 }
 
+/// Converts an [`Encoding`] directly to an [`RbEncoding`] without a name lookup.
+///
+/// See [`Ruby::find_encoding_value`] to resolve a Ruby value that may be a name.
 impl From<Encoding> for RbEncoding {
     fn from(val: Encoding) -> Self {
         let ptr = unsafe { rb_find_encoding(val.as_rb_value()) };
@@ -145,6 +167,10 @@ unsafe impl private::ReprValue for Encoding {}
 
 impl ReprValue for Encoding {}
 
+/// Accepts a Ruby `Encoding`, a string, or an object with `to_str`.
+/// Returns `ArgumentError` for an unknown or unspecified encoding.
+///
+/// See [`Ruby::find_encoding_value`] to get `Ok(None)` for an unknown name.
 impl TryConvert for Encoding {
     fn try_convert(val: Value) -> Result<Self, Error> {
         if let Some(enc) = Self::from_value(val) {
@@ -245,6 +271,12 @@ impl Ruby {
 
     /// Returns the encoding with the name or alias `name`.
     ///
+    /// Returns `None` for embedded NUL bytes or for `"internal"` when the default
+    /// internal encoding is unset. For unknown names, CRuby's
+    /// `rb_enc_find` falls back to `ASCII-8BIT`. Use [`Ruby::find_encindex`]
+    /// to get an error or [`Ruby::find_encoding_value`] to get `Ok(None)`
+    /// for an unknown name.
+    ///
     /// # Examples
     ///
     /// ```
@@ -258,9 +290,51 @@ impl Ruby {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn find_encoding(&self, name: &str) -> Option<RbEncoding> {
-        let name = CString::new(name).unwrap();
+        let Ok(name) = CString::new(name) else {
+            return None;
+        };
         let ptr = unsafe { rb_enc_find(name.as_ptr()) };
         RbEncoding::new(ptr)
+    }
+
+    /// Resolves a Ruby `Encoding`, a string, or an object with `to_str`.
+    ///
+    /// Use [`RbEncoding::from`] if you already have an [`Encoding`] or [`Index`].
+    /// This method returns `Ok(None)` for unknown names and for `"internal"` when Ruby has
+    /// no default internal encoding. [`RbEncoding::try_convert`],
+    /// [`Encoding::try_convert`], and [`Index::try_convert`] return `ArgumentError`
+    /// for these inputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns `TypeError` if the value cannot be coerced to a string, including
+    /// `nil`, and propagates exceptions raised by `to_str`. Returns `ArgumentError`
+    /// if the name contains a NUL byte or uses an ASCII-incompatible encoding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use magnus::{Error, Ruby, TryConvert, encoding::RbEncoding};
+    ///
+    /// fn example(ruby: &Ruby) -> Result<(), Error> {
+    ///     let name = ruby.into_value("no-such-encoding");
+    ///     assert!(ruby.find_encoding_value(name)?.is_none());
+    ///     assert!(RbEncoding::try_convert(name).is_err());
+    ///     Ok(())
+    /// }
+    /// # Ruby::init(example).unwrap()
+    /// ```
+    pub fn find_encoding_value<T>(&self, value: T) -> Result<Option<RbEncoding>, Error>
+    where
+        T: IntoValue,
+    {
+        let value = self.into_value(value);
+        let mut ptr = ptr::null_mut();
+        protect(|| unsafe {
+            ptr = rb_find_encoding(value.as_rb_value());
+            self.qnil()
+        })?;
+        Ok(RbEncoding::new(ptr))
     }
 }
 
@@ -312,6 +386,19 @@ impl RbEncoding {
     /// be ASCII only.
     pub fn name(&self) -> &str {
         unsafe { CStr::from_ptr(self.0.as_ref().name).to_str().unwrap() }
+    }
+
+    /// Returns whether this is a dummy encoding, such as ISO-2022-JP.
+    pub fn is_dummy(&self) -> bool {
+        unsafe { rb_enc_dummy_p(self.as_ptr()) != 0 }
+    }
+
+    /// Returns whether this encoding is ASCII-compatible.
+    ///
+    /// Like CRuby's `rb_enc_asciicompat`, this excludes dummy encodings
+    /// even if their minimum character width is one byte.
+    pub fn is_ascii_compatible(&self) -> bool {
+        self.mbminlen() == 1 && !self.is_dummy()
     }
 
     /// Returns the minimum number of bytes the encoding needs to represent a
@@ -788,14 +875,21 @@ impl IntoValue for RbEncoding {
     }
 }
 
+/// Accepts a Ruby `Encoding`, a string, or an object with `to_str`.
+/// Returns `ArgumentError` for an unknown or unspecified encoding.
+/// Converting to `Option<RbEncoding>` returns `Ok(None)` only for Ruby `nil`.
+///
+/// See [`Ruby::find_encoding_value`] to get `Ok(None)` for an unknown name.
 impl TryConvert for RbEncoding {
     fn try_convert(val: Value) -> Result<Self, Error> {
+        let ruby = Ruby::get_with(val);
         let mut ptr = ptr::null_mut();
         protect(|| unsafe {
             ptr = rb_to_encoding(val.as_rb_value());
-            Ruby::get_with(val).qnil()
+            ruby.qnil()
         })?;
-        Ok(Self::new(ptr).unwrap())
+        // An unset default internal encoding resolves to a null pointer.
+        Self::new(ptr).ok_or_else(|| ruby.unspecified_encoding_error(val))
     }
 }
 
@@ -836,7 +930,22 @@ impl Ruby {
         Index(unsafe { rb_filesystem_encindex() })
     }
 
+    fn unspecified_encoding_error(&self, name: impl fmt::Display) -> Error {
+        Error::new(
+            self.exception_arg_error(),
+            format!("encoding is not specified - {name}"),
+        )
+    }
+
     /// Returns the index for the encoding with the name or alias `name`.
+    ///
+    /// Returns `ArgumentError` for unknown names or embedded NUL bytes.
+    /// If the default internal encoding is unset, Ruby's `Encoding.find("internal")`
+    /// returns `nil`. This method returns `ArgumentError` so every successful
+    /// lookup yields a usable [`Index`].
+    ///
+    /// Use [`Ruby::find_encoding_value`] for `Ok(None)` on unknown names or
+    /// [`Ruby::find_encoding`] for CRuby's `ASCII-8BIT` fallback.
     ///
     /// # Examples
     ///
@@ -852,19 +961,30 @@ impl Ruby {
     /// # Ruby::init(example).unwrap()
     /// ```
     pub fn find_encindex(&self, name: &str) -> Result<Index, Error> {
-        let name = CString::new(name).unwrap();
+        let c_name = CString::new(name).map_err(|_| {
+            Error::new(
+                self.exception_arg_error(),
+                "invalid encoding name (NUL byte)",
+            )
+        })?;
         let mut i = 0;
         protect(|| {
-            unsafe { i = rb_enc_find_index(name.as_ptr()) };
+            unsafe { i = rb_enc_find_index(c_name.as_ptr()) };
             self.qnil()
         })?;
-        if i == -1 {
-            return Err(Error::new(
-                self.exception_runtime_error(),
-                format!("Encoding {:?} exists, but can not be loaded", name),
-            ));
+        self.checked_encoding_index(i, name)
+    }
+
+    fn checked_encoding_index(&self, i: c_int, name: impl fmt::Display) -> Result<Index, Error> {
+        match i {
+            // CRuby uses INT_MAX for UNSPECIFIED_ENCODING.
+            c_int::MAX => Err(self.unspecified_encoding_error(name)),
+            ..0 => Err(Error::new(
+                self.exception_arg_error(),
+                format!("unknown encoding name - {name}"),
+            )),
+            _ => Ok(Index(i)),
         }
-        Ok(Index(i))
     }
 }
 
@@ -884,24 +1004,49 @@ impl Index {
     }
 }
 
+/// Converts an [`Index`] directly to an [`RbEncoding`] without a name lookup.
+///
+/// See [`Ruby::find_encoding_value`] to resolve a Ruby value that may be a name.
 impl From<Index> for RbEncoding {
     fn from(val: Index) -> Self {
         RbEncoding::new(unsafe { rb_enc_from_index(val.to_int()) }).expect("no encoding for index")
     }
 }
 
+/// Accepts a Ruby `Encoding`, a string, or an object with `to_str`.
+/// Resolves the index with `rb_to_encoding_index` and propagates exceptions
+/// raised by `to_str`. Unknown and unspecified encodings return `ArgumentError`.
 impl TryConvert for Index {
     fn try_convert(val: Value) -> Result<Self, Error> {
-        let i = unsafe { rb_to_encoding_index(val.as_rb_value()) };
-        if i == -1 && RString::from_value(val).is_some() {
-            return Err(Error::new(
-                Ruby::get_with(val).exception_runtime_error(),
-                format!("ArgumentError: unknown encoding name - {}", val),
-            ));
-        } else if i == -1 {
-            return TryConvert::try_convert(RString::try_convert(val)?.as_value());
+        if let Some(enc) = Encoding::from_value(val) {
+            return Ok(enc.into());
         }
-        Ok(Index(i))
+        let ruby = Ruby::get_with(val);
+        // Keep the coerced name so diagnosing a failed lookup never repeats to_str.
+        let name = RString::try_convert(val)?;
+        let mut i = 0;
+        protect(|| {
+            unsafe { i = rb_to_encoding_index(name.as_rb_value()) };
+            ruby.qnil()
+        })?;
+
+        // CRuby returns -1 for malformed names as well as unknown names.
+        if i < 0 {
+            if !RbEncoding::from(name.enc_get()).is_ascii_compatible() {
+                return Err(Error::new(
+                    ruby.exception_arg_error(),
+                    "invalid encoding name (non ASCII)",
+                ));
+            }
+            // No Ruby calls while the slice is borrowed.
+            if unsafe { name.as_slice().contains(&0) } {
+                return Err(Error::new(
+                    ruby.exception_arg_error(),
+                    "invalid encoding name (NUL byte)",
+                ));
+            }
+        }
+        ruby.checked_encoding_index(i, name)
     }
 }
 
