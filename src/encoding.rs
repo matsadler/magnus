@@ -17,7 +17,7 @@
 //! string of an encoding name, and convert to an instance of `Encoding`.
 
 use std::{
-    ffi::{CStr, CString, c_char, c_int, c_long, c_uchar},
+    ffi::{CStr, CString, c_char, c_int, c_uchar},
     fmt,
     ops::Range,
     ptr::{self, NonNull},
@@ -47,6 +47,7 @@ use crate::{
     into_value::IntoValue,
     object::Object,
     r_string::RString,
+    rb_len_t,
     try_convert::TryConvert,
     value::{
         NonZeroValue, ReprValue, Value,
@@ -1914,7 +1915,7 @@ impl RbConverter {
                 "after_output option is not supported by append",
             ));
         }
-        let bytesize = c_long::try_from(bytes.len())
+        let bytesize = rb_len_t::try_from(bytes.len())
             .map_err(|_| Error::new(ruby.exception_arg_error(), "input slice too large"))?;
         let bytesrc = if bytes.is_empty() {
             ptr::null()
