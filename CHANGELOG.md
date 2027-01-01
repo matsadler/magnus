@@ -2,10 +2,16 @@
 
 ## [Unreleased]
 ### Added
+- `FMode::empty`, `FMode::from_bits`, typed flag builders and predicates, and
+  conversions to and from `u32`. `FMode::is_read_write` requires both flags.
 
 ### Changed
 
 ### Deprecated
+- The `FMode` flag constants, `FMode::contains`, and `FMode::new(bits)` are
+  deprecated in 0.10.x and will be removed in 0.11.0. Please use
+  `FMode::from_bits(bits)` for raw bits and typed builders and predicates
+  such as `readable` and `is_readable` for individual flags.
 
 ### Removed
 
